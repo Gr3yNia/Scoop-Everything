@@ -1,20 +1,20 @@
 
 /*
-  SCOOP EVERYTHING — DISRUPT V2C
+  SCOOP EVERYTHING — DISRUPT
 
-  SENSOR → GUIDE → READY → COUNTDOWN → PLAY → RESULT
+  SENSOR → NICKNAME → INSTRUCTIONS → I'M READY → COUNTDOWN → PLAY
 
-  Hold + Scoop: release one glass fragment
-  Tilt: move fragments
-  Shake: scatter fragments
-  Rest: fragments slow down
-  Fragments expire after 10 seconds
+  Hold + Scoop: release a comet
+  Tilt: steer the comet
+  Shake: scatter the comets
+  Round 1: comets drift and touch artworks harmlessly
+  Round 2: a comet captures the artwork it reaches
+  Comets expire after 10 seconds
 
   The shared display controls:
   - Start and countdown
-  - 30-second round
-  - 5-second CREATE recovery
-  - Collisions and winner
+  - Round 1 (30 seconds) and the untimed Round 2
+  - Collisions, cumulative scoring and the winner
 */
 
 // ========================================
@@ -110,17 +110,41 @@ let hudOverride = null;
 // comet.js, so a player's colour, silhouette and tail are identical
 // here and on the shared display.
 
-// Up to 6 characters, letters/numbers/spaces, with a fallback so an
-// empty entry still lets the player in.
-function normalizeNickname(raw, fallback) {
-  const cleaned = String(raw == null ? "" : raw)
+// Cleans what the player actually typed: up to six characters of
+// letters, numbers and spaces. Returns "" when nothing usable was
+// entered — there is deliberately no fallback name. Ownership is the
+// device id, so an invented label would only hide a missing entry, and
+// two players would silently end up sharing it.
+function normalizeNickname(raw) {
+  return String(raw == null ? "" : raw)
     .replace(/[^A-Za-z0-9 ]/g, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 6)
     .trim();
+}
 
-  return cleaned || fallback;
+// The chosen nickname is remembered on this device and this role, so a
+// reload or a dropped connection does not make the player invent a new
+// identity. It is never a preset example: an unknown device starts
+// empty. The key is role-scoped because CREATE and DISRUPT can run on
+// the same machine and must not overwrite each other's name.
+const NICKNAME_KEY = "scoop-everything-nickname-disrupt";
+
+function loadNickname() {
+  try {
+    return localStorage.getItem(NICKNAME_KEY) || "";
+  } catch (error) {
+    return "";
+  }
+}
+
+function saveNickname(value) {
+  try {
+    localStorage.setItem(NICKNAME_KEY, value);
+  } catch (error) {
+    // Private browsing: the session still works, it just forgets.
+  }
 }
 
 let nickname = "";
@@ -220,8 +244,28 @@ const SHARE_HOST =
 const SHARE_ROOM = "scoop-everything-final";
 const SHARE_APP = "scoop-everything";
 
-const DISRUPT_ID =
-  "disrupt-" + Math.random().toString(36).slice(2, 10);
+// Stable per device and per role, exactly like the CREATE phone: a
+// reload must come back as the same participant, not a new one.
+function loadParticipantId(role) {
+  const key = "scoop-everything-id-" + role;
+
+  try {
+    const stored = localStorage.getItem(key);
+
+    if (stored) return stored;
+
+    const fresh =
+      role + "-" + Math.random().toString(36).slice(2, 10);
+
+    localStorage.setItem(key, fresh);
+
+    return fresh;
+  } catch (error) {
+    return role + "-" + Math.random().toString(36).slice(2, 10);
+  }
+}
+
+const DISRUPT_ID = loadParticipantId("disrupt");
 
 const SEND_INTERVAL = 65;
 
@@ -233,8 +277,19 @@ let lastSendAt = 0;
 
 let sensorButton;
 let readyOverlay;
+let joinButton;
 let readyButton;
 let readyStatus;
+
+// The nickname step and the ready step are separate on purpose: typing
+// a name must never mark a player ready. Only "I'm Ready" does that.
+let lastReadySentAt = 0;
+let lastJoinedSentAt = 0;
+// Set only when the player actually completes the nickname step this
+// session, so a retained name never re-joins them by itself.
+let hasJoined = false;
+let lobbyOther = { joined: 0, ready: 0 };
+
 let gameOverlay;
 let briefingOverlay;
 
@@ -535,7 +590,7 @@ function setupReadyScreen() {
         color:#85899A;
         margin-bottom:16px;
       ">
-        SCOOP EVERYTHING / V2C
+        SCOOP EVERYTHING
       </div>
 
       <div class="ready-symbol" style="
@@ -560,7 +615,8 @@ function setupReadyScreen() {
         color:#74798A;
         margin:0 0 24px;
       ">
-        Practice scooping to release glass fragments and tilting your phone to move them.
+        Release comets and steer them into
+        artworks to capture them.
       </p>
 
       <!-- STEP 1 — NICKNAME -->
@@ -574,17 +630,20 @@ function setupReadyScreen() {
           font-weight:500;
           margin-bottom:14px;
         ">
-          Give your star or artwork a nickname
+          Choose your nickname
         </div>
 
         <input
           id="disrupt-nickname"
           type="text"
           maxlength="6"
+          inputmode="text"
           autocomplete="off"
-          autocapitalize="characters"
+          autocorrect="off"
+          autocapitalize="off"
           spellcheck="false"
-          placeholder="NOVA"
+          placeholder="Your nickname"
+          aria-label="Your nickname, up to 6 characters"
           style="
             width:100%;
             padding:13px 16px;
@@ -594,22 +653,21 @@ function setupReadyScreen() {
             color:#343B4D;
             font-family:inherit;
             font-size:20px;
-            letter-spacing:.18em;
+            letter-spacing:.12em;
             text-align:center;
-            text-transform:uppercase;
             box-sizing:border-box;
             margin-bottom:12px;
           "
         >
 
-        <p style="
+        <p id="disrupt-nickname-hint" style="
           font-size:12px;
           line-height:1.6;
           color:#85899A;
           margin:0 0 20px;
         ">
-          Choose up to 6 characters. Your name
-          will appear on the shared display.
+          Up to 6 characters. This is how you will appear on the
+          shared display.
         </p>
 
         <button
@@ -627,7 +685,7 @@ function setupReadyScreen() {
             touch-action:manipulation;
           "
         >
-          Join the Universe
+          Continue
         </button>
 
       </div>
@@ -665,8 +723,23 @@ function setupReadyScreen() {
           color:#74798A;
           margin:0 0 18px;
         ">
-          You have 30 seconds to disrupt.
+          Round 1 is a 30-second discovery round.
         </p>
+
+        <button class="ready-button" id="disrupt-ready-button" style="
+          width:100%;
+          padding:15px;
+          background:#343B4D;
+          color:white;
+          border:0;
+          border-radius:30px;
+          font-size:14px;
+          cursor:pointer;
+          touch-action:manipulation;
+          margin-bottom:12px;
+        ">
+          I'm Ready
+        </button>
 
         <button
           id="disrupt-calibrate-button"
@@ -705,56 +778,113 @@ function setupReadyScreen() {
 
   document.body.appendChild(readyOverlay);
 
-  readyButton = document.getElementById(
+  joinButton = document.getElementById(
     "disrupt-join-button"
+  );
+
+  readyButton = document.getElementById(
+    "disrupt-ready-button"
   );
 
   readyStatus = document.getElementById(
     "disrupt-ready-status"
   );
 
-  readyButton.addEventListener("click", () => {
-    if (playerReady) return;
+  const nicknameInput = document.getElementById(
+    "disrupt-nickname"
+  );
 
-    const input = document.getElementById(
-      "disrupt-nickname"
-    );
+  // A returning device comes back with the name it already chose; a
+  // new one starts empty with only the placeholder showing.
+  if (nicknameInput && !nicknameInput.value) {
+    nicknameInput.value = loadNickname();
+  }
 
-    // Up to 6 characters, letters/numbers/spaces, with a fallback so an
-    // empty entry still lets the player in. Ownership never depends on
-    // this — the device id does.
-    nickname = normalizeNickname(
-      input ? input.value : "",
-      "STAR"
-    );
+  // STEP 1 -> STEP 2: validate the name and reveal the role
+  // instructions. Nothing is sent yet — typing a nickname on its own
+  // must never mark a player ready.
+  if (joinButton) {
+    joinButton.addEventListener("click", event => {
+      event.stopPropagation();
 
-    myCometIdentity = cometIdentityFor(DISRUPT_ID);
+      const typed = normalizeNickname(
+        nicknameInput ? nicknameInput.value : ""
+      );
 
-    unlockGameAudio();
+      const hint = document.getElementById(
+        "disrupt-nickname-hint"
+      );
 
-    playerReady = true;
-    readyButton.disabled = true;
-    readyButton.textContent = "Joined ✓";
-    readyButton.style.background = "#9B9EAD";
+      if (!typed) {
+        if (hint) {
+          hint.textContent =
+            "Please enter a nickname to continue.";
+          hint.style.color = "#B4483F";
+        }
 
-    if (input) input.value = nickname;
+        if (nicknameInput) nicknameInput.focus();
 
-    const joinStep = document.getElementById(
-      "disrupt-join-step"
-    );
+        return;
+      }
 
-    const readyStep = document.getElementById(
-      "disrupt-ready-step"
-    );
+      if (hint) {
+        hint.textContent =
+          "Up to 6 characters. This is how you will appear on the shared display.";
+        hint.style.color = "#85899A";
+      }
 
-    if (joinStep) joinStep.style.display = "none";
-    if (readyStep) readyStep.style.display = "block";
+      nickname = typed;
+      myCometIdentity = cometIdentityFor(DISRUPT_ID);
+      saveNickname(nickname);
 
-    readyStatus.textContent =
-      "Waiting for CREATE to be ready...";
+      if (nicknameInput) nicknameInput.value = nickname;
 
-    sendReady();
-  });
+      const joinStep = document.getElementById(
+        "disrupt-join-step"
+      );
+
+      const readyStep = document.getElementById(
+        "disrupt-ready-step"
+      );
+
+      if (joinStep) joinStep.style.display = "none";
+      if (readyStep) readyStep.style.display = "block";
+
+      unlockGameAudio();
+
+      // Joined, but not ready — the display must not count us as
+      // ready until "I'm Ready" is tapped.
+      hasJoined = true;
+      sendJoined();
+    });
+  }
+
+  // STEP 2 -> WAITING: this is the only thing that marks a player
+  // ready, so opening the instruction screen changes nothing.
+  if (readyButton) {
+    readyButton.addEventListener("click", event => {
+      event.stopPropagation();
+
+      if (playerReady) return;
+
+      if (!nickname) return;
+
+      playerReady = true;
+      readyButton.disabled = true;
+      readyButton.textContent = "Ready ✓";
+      readyButton.style.background = "#9B9EAD";
+
+      readyStatus.textContent =
+        "Waiting for CREATE to join...";
+
+      sendReady();
+    });
+  }
+
+  // A timer rather than draw(): requestAnimationFrame stops running in
+  // a backgrounded tab, and the display must still hear from this
+  // player while the lobby is open.
+  setInterval(resendLobbyState, 1000);
 
   // Manual tilt recalibration before joining. Calibration also runs
   // automatically when a round starts; this is the escape hatch for a
@@ -772,6 +902,11 @@ function setupReadyScreen() {
   }
 }
 
+// The ready event is idempotent on the display (keyed by participant
+// id), so it is safe to send more than once. That matters: the socket
+// is still opening while a player taps "I'm Ready", and a single
+// fire-and-forget send would be lost forever with the display sitting
+// on "Waiting for Players".
 function sendReady() {
   if (
     !playerReady ||
@@ -780,6 +915,8 @@ function sendReady() {
     return;
   }
 
+  lastReadySentAt = Date.now();
+
   shareEmit("player-ready", {
     player: 2,
     mode: "disrupt",
@@ -787,6 +924,81 @@ function sendReady() {
     nickname,
     ready: true
   });
+}
+
+// Sent the moment the nickname is accepted: this player has joined the
+// lobby but has deliberately NOT been marked ready yet.
+function sendJoined() {
+  if (typeof shareEmit !== "function") return;
+  if (!nickname) return;
+
+  lastJoinedSentAt = Date.now();
+
+  shareEmit("player-joined", {
+    player: 2,
+    mode: "disrupt",
+    participantId: DISRUPT_ID,
+    nickname
+  });
+}
+
+// Lobby heartbeat. Both events are idempotent on the display (keyed by
+// participant id), so re-sending is safe. It retries a send that raced
+// the socket opening — without this, a player who tapped before the
+// connection was up sat forever on "Waiting for Players" while their
+// own screen said they were ready.
+function resendLobbyState() {
+  if (gamePhase !== "lobby") return;
+  if (!hasJoined) return;
+
+  const now = Date.now();
+
+  if (playerReady) {
+    if (now - lastReadySentAt < 2000) return;
+    sendReady();
+    return;
+  }
+
+  if (now - lastJoinedSentAt < 2000) return;
+  sendJoined();
+}
+
+// The display broadcasts who has joined and who is ready, so this
+// phone can say which role it is actually waiting for instead of
+// guessing.
+function receiveLobbyState(data) {
+  if (!data) return;
+
+  const other =
+    data.role === "disrupt" ? data.create : data.disrupt;
+
+  if (!other) return;
+
+  lobbyOther = {
+    joined: Number(other.joined) || 0,
+    ready: Number(other.ready) || 0
+  };
+
+  updateWaitingText();
+}
+
+function updateWaitingText() {
+  if (!playerReady || !readyStatus) return;
+
+  if (lobbyOther.ready > 0) {
+    readyStatus.textContent =
+      "Both ready — the round is about to begin.";
+    return;
+  }
+
+  if (lobbyOther.joined > 0) {
+    readyStatus.textContent =
+      "Waiting for the other player to get ready...";
+    return;
+  }
+
+  readyStatus.textContent =
+    "Waiting for CREATE to join...";
 }
 
 // ========================================
@@ -1285,6 +1497,10 @@ function shareEvent(name, data, from) {
       synchronizeGame(data);
       break;
 
+    case "lobby-state":
+      receiveLobbyState(data);
+      break;
+
     case "fragment-hit":
       receiveFragmentHit(data);
       break;
@@ -1618,24 +1834,45 @@ function resetGame() {
       motionSensorsAreEnabled() ? "flex" : "none";
   }
 
+  // Back to the nickname step. The name this device already chose stays
+  // in the field, so its identity remains consistent across sessions.
+  if (joinButton) {
+    joinButton.disabled = false;
+    joinButton.textContent = "Continue";
+    joinButton.style.background = "#343B4D";
+  }
+
   if (readyButton) {
     readyButton.disabled = false;
-    readyButton.textContent = "Join the Universe";
+    readyButton.textContent = "I'm Ready";
     readyButton.style.background = "#343B4D";
-
-    // Back to the nickname step. The name they already chose stays in
-    // the field, so this device's identity remains consistent.
-    const joinStep = document.getElementById(
-      "disrupt-join-step"
-    );
-
-    const readyStep = document.getElementById(
-      "disrupt-ready-step"
-    );
-
-    if (joinStep) joinStep.style.display = "block";
-    if (readyStep) readyStep.style.display = "none";
   }
+
+  const joinStep = document.getElementById(
+    "disrupt-join-step"
+  );
+
+  const readyStep = document.getElementById(
+    "disrupt-ready-step"
+  );
+
+  if (joinStep) joinStep.style.display = "block";
+  if (readyStep) readyStep.style.display = "none";
+
+  const hint = document.getElementById(
+    "disrupt-nickname-hint"
+  );
+
+  if (hint) {
+    hint.textContent =
+      "Up to 6 characters. This is how you will appear on the shared display.";
+    hint.style.color = "#85899A";
+  }
+
+  lastReadySentAt = 0;
+  lastJoinedSentAt = 0;
+  hasJoined = false;
+  lobbyOther = { joined: 0, ready: 0 };
 
   if (readyStatus) {
     readyStatus.textContent =
@@ -2460,7 +2697,7 @@ function drawDebug() {
 
   const top = 100;
 
-  text("DISRUPT / V2C", 24, 55);
+  text("DISRUPT", 24, 55);
   text("rotationX " + x, 24, top);
   text("rotationY " + y, 24, top + 18);
 

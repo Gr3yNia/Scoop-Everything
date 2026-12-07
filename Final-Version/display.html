@@ -8,7 +8,7 @@
   content="width=device-width, initial-scale=1.0"
 >
 
-<title>Scoop Everything — Shared Display V2C</title>
+<title>Scoop Everything — Shared Display</title>
 
 <script src="https://cdn.jsdelivr.net/npm/p5@2.2.3/lib/p5.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/p5.js-compatibility@0.2.0/src/preload.js"></script>
@@ -114,9 +114,6 @@ body.round-discover .countdown-caption {
 /* ======================================
    LANDING PAGE
 ====================================== */
-
-/* The top-right "INTERACTIVE INSTALLATION / V2C" label was removed to
-   open up the empty space at the top of the landing page. */
 
 .welcome {
   position: absolute;
@@ -1034,7 +1031,7 @@ body.playing .exhibition {
   }
 }
 
-/* V2C — WIDER QR CODE SPACING */
+/* WIDER QR CODE SPACING */
 
 .qr-layer {
   justify-content: space-between;
@@ -1088,8 +1085,9 @@ body.playing .exhibition {
       <button
         class="start"
         id="startButton"
+        disabled
       >
-        Play Together
+        Start Game
         <span>↗</span>
       </button>
 
@@ -1136,7 +1134,7 @@ body.playing .exhibition {
         </div>
 
         <strong>DISRUPT</strong>
-        <span>Move to erase</span>
+        <span>Steer to capture</span>
 
       </div>
 
@@ -1295,8 +1293,8 @@ body.playing .exhibition {
       <div class="briefing-role">
         <strong>CREATE</strong>
         <p>
-          Keep the artwork alive — scoop to
-          replace destroyed artworks. If all
+          Scoop to create new artworks and
+          guide them into the orbit. If all
           artworks disappear, you have
           5 seconds to create another.
         </p>
@@ -1305,10 +1303,9 @@ body.playing .exhibition {
       <div class="briefing-role">
         <strong>DISRUPT</strong>
         <p>
-          Destroy the artwork — scoop to
-          release one fragment, then tilt to
-          hit artworks. Each fragment lasts
-          10 seconds.
+          Release a comet and steer it into
+          an artwork to capture it. Each
+          comet lasts 10 seconds.
         </p>
       </div>
 
@@ -1396,7 +1393,7 @@ body.playing .exhibition {
 <script src="artwork.js"></script>
 <script>
 /*
-  SCOOP EVERYTHING — DISPLAY V2C
+  SCOOP EVERYTHING — DISPLAY
 
   This display is the authority for:
   - Player readiness
@@ -1807,8 +1804,6 @@ let totalHits = 0;
 
 let gamePhase = "lobby";
 
-let gameArmed = false;
-
 let roundId = null;
 
 // 1 = Discover (practice), 2 = Compete. The display is the authority for
@@ -1904,6 +1899,61 @@ function emitGame(name, data) {
 // READY PLAYERS
 // ========================================
 
+// A participant is only counted while they are still talking to us.
+// The phones re-send their lobby state every couple of seconds, so a
+// device that disconnects drops out of the count instead of leaving it
+// stuck high — and a device that reconnects keeps one entry, because
+// everything here is keyed by participant id.
+const READY_STALE_MS = 8000;
+
+function pruneStaleLobby() {
+  const cutoff = Date.now() - READY_STALE_MS;
+  let removed = false;
+
+  for (const [id, player] of readyPlayers) {
+    if (player.lastSeen < cutoff) {
+      readyPlayers.delete(id);
+      removed = true;
+    }
+  }
+
+  return removed;
+}
+
+// STEP: the player typed a nickname and opened the instructions. They
+// have joined the lobby but are NOT ready yet — that distinction is
+// what lets a phone say "waiting for the other player to get ready"
+// instead of claiming the other role has not arrived.
+function receiveJoined(data) {
+  if (gamePhase !== "lobby") return;
+
+  const id = data.participantId;
+  const role = data.mode;
+
+  if (typeof id !== "string" || !id) return;
+  if (role !== "create" && role !== "disrupt") return;
+
+  if (
+    typeof data.nickname === "string" &&
+    data.nickname
+  ) {
+    nicknames.set(id, data.nickname);
+  }
+
+  const existing = readyPlayers.get(id);
+
+  readyPlayers.set(id, {
+    id,
+    role,
+    ready: existing ? existing.ready : false,
+    lastSeen: Date.now()
+  });
+
+  // Counts only — starting the round is the host's call.
+  updateLobbyStatus();
+}
+
+// STEP: the player tapped "I'm Ready".
 function receiveReady(data) {
   if (
     gamePhase !== "lobby"
@@ -1945,8 +1995,23 @@ function receiveReady(data) {
     lastSeen: Date.now()
   });
 
+  // Counts only — starting the round is the host's call.
   updateLobbyStatus();
-  tryStartCountdown();
+}
+
+function countJoined(role) {
+  let count = 0;
+
+  for (
+    const player
+    of readyPlayers.values()
+  ) {
+    if (player.role === role) {
+      count++;
+    }
+  }
+
+  return count;
 }
 
 function countReady(role) {
@@ -1968,40 +2033,55 @@ function countReady(role) {
 }
 
 function updateLobbyStatus() {
-  const createCount =
-    countReady("create");
+  // Drop anyone who has stopped talking to us before counting.
+  pruneStaleLobby();
 
-  const disruptCount =
-    countReady("disrupt");
+  const createReady = countReady("create");
+  const disruptReady = countReady("disrupt");
+
+  const createJoined = countJoined("create");
+  const disruptJoined = countJoined("disrupt");
 
   lobbyStatus.textContent =
     "CREATE ready: " +
-    createCount +
+    createReady +
     " · DISRUPT ready: " +
-    disruptCount;
+    disruptReady;
 
-  if (!gameArmed) {
-    startButton.disabled = false;
+  // The host presses this. It stays disabled until both roles are
+  // represented, and it re-disables itself the moment a disconnect
+  // empties either side.
+  const canStart =
+    createReady >= 1 &&
+    disruptReady >= 1;
 
-    startButton.innerHTML =
-      'Play Together <span>↗</span>';
+  startButton.disabled = !canStart;
 
-  } else {
-    startButton.disabled = true;
+  startButton.innerHTML = canStart
+    ? 'Start Game <span>↗</span>'
+    : 'Waiting for Players <span>···</span>';
 
-    startButton.innerHTML =
-      'Waiting for Players <span>···</span>';
+  // Tell every phone what the lobby actually looks like, so each of
+  // them can name the role it is waiting for.
+  if (typeof emitGame === "function") {
+    emitGame("lobby-state", {
+      create: {
+        joined: createJoined,
+        ready: createReady
+      },
+      disrupt: {
+        joined: disruptJoined,
+        ready: disruptReady
+      }
+    });
   }
 }
 
+// The host starts the round by clicking "Start Game". Nothing here
+// runs on its own: players may sit in the lobby, join late and read the
+// instructions for as long as the host lets them.
 function tryStartCountdown() {
-  if (!gameArmed) {
-    return;
-  }
-
-  if (
-    gamePhase !== "lobby"
-  ) {
+  if (gamePhase !== "lobby") {
     return;
   }
 
@@ -2480,6 +2560,13 @@ function shareEvent(
   from
 ) {
   if (!data) {
+    return;
+  }
+
+  if (
+    name === "player-joined"
+  ) {
+    receiveJoined(data);
     return;
   }
 
@@ -3821,8 +3908,6 @@ function resetGame() {
   currentRound = 1;
 
   applyRoundTheme();
-
-  gameArmed = false;
 
   roundId = null;
 
@@ -5461,10 +5546,8 @@ startButton.addEventListener(
   () => {
     unlockGameAudio();
 
-    gameArmed = true;
-
-    updateLobbyStatus();
-
+    // Disabled unless both roles are ready, so a stray click on the
+    // lobby button can never start an empty round.
     tryStartCountdown();
   }
 );
@@ -5569,6 +5652,16 @@ createParticles();
 resizeAll();
 
 updateLobbyStatus();
+
+// The lobby has to stay honest even when nothing is happening: expire
+// anyone who stopped talking to us (a closed tab or a dropped
+// connection) and re-broadcast the counts, so a phone that connected
+// late still knows who is here. Without this a stale participant would
+// keep the display counting them long after they were gone.
+setInterval(function () {
+  if (gamePhase !== "lobby") return;
+  updateLobbyStatus();
+}, 2000);
 
 requestAnimationFrame(
   animate
