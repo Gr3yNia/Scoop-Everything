@@ -1778,9 +1778,9 @@ function nicknameScale() {
 
 // Ceiling on how much of its scooped radius an artwork may keep, used
 // only as a safety net: in Round 2 the ring's spacing decides the size
-// (RING_SIZE_TARGET ± RING_SIZE_SPREAD) and that is always the smaller
-// number, so this never binds. Collision keeps using k.radius either
-// way — it is a visual scale only.
+// (one of the RING_SIZE_STEPS tiers of RING_SIZE_TARGET) and that is
+// always the smaller number, so this never binds. Collision keeps using
+// k.radius either way — it is a visual scale only.
 const ATTACHED_SCALE = 0.55;
 
 // The phone picks a random radius for every scoop it makes, inside
@@ -1792,20 +1792,21 @@ const ATTACHED_SCALE = 0.55;
 const SCOOP_MIN_RADIUS = 0.12;
 const SCOOP_MAX_RADIUS = 0.23;
 
-// Artwork size on the ring, as a share of the distance between two
-// neighbouring places. Every scoop lands at TARGET ± SPREAD — that is
-// 75% to 125% of the target, chosen from the size the phone picked for
-// that scoop — so the ring shows a real mix of sizes instead of twenty
-// identical discs, while the largest stays exactly half a spacing and
-// therefore never overlaps its neighbour.
+// Artwork size on the ring: exactly three sizes — the target, plus 10%
+// and 20% more — as a share of the distance between two neighbouring
+// places. Which tier a piece gets is read from the size the phone
+// picked for that scoop, so it stays stable for that artwork on the
+// phone, on the display and in the gallery record, and a ring of twenty
+// shows three clearly different sizes instead of twenty identical
+// discs.
 //
-// The ceiling, TARGET × (1 + SPREAD) = 0.50, is the number the ring
-// itself is laid out for, so the biggest artwork fits its place to the
-// pixel. Below that: 0.30 of a spacing, still clearly an artwork.
+// The largest tier, TARGET × 1.20 = 0.48 of a spacing, still leaves a
+// 4% gap between two big neighbours, so nothing ever overlaps — and it
+// is the number the ring's own radius is laid out for.
 const RING_SIZE_TARGET = 0.40;
-const RING_SIZE_SPREAD = 0.25;
+const RING_SIZE_STEPS = [1, 1.1, 1.2];
 const RING_SIZE_MAX =
-  RING_SIZE_TARGET * (1 + RING_SIZE_SPREAD);
+  RING_SIZE_TARGET * RING_SIZE_STEPS[RING_SIZE_STEPS.length - 1];
 
 // Shared beat clock. The display owns the epoch so every device taps
 // the same pulse; Stage 5's heartbeat and Stage 3+ music hang off it.
@@ -5400,26 +5401,26 @@ function artworkRadiusFraction(k) {
       : Infinity;
 
   // Round 2 keeps every piece's own size. The phone chose a random
-  // radius for this scoop (0.12–0.23 of the short edge) and that stays
-  // with the artwork: the ring only sets the scale. Each piece lands at
-  // RING_SIZE_TARGET ± RING_SIZE_SPREAD of the spacing it sits in —
-  // 75%–125% of the target — so twenty places show a real mix of sizes
-  // instead of identical discs, and the largest is exactly half a
-  // spacing, which is the most two bodies can be without touching.
-  // Round 1 has no ring, so its pieces keep their scooped size intact.
+  // radius for this scoop (0.12–0.23 of the short edge); splitting that
+  // range into thirds picks one of three tiers — target, +10%, +20% —
+  // so a ring of twenty shows three clearly different sizes, and the
+  // largest is still only 0.48 of a spacing, which is the most two
+  // bodies can be without touching. Round 1 has no ring, so its pieces
+  // keep their scooped size intact.
   if (slotCapacity > 0) {
     const own =
       (k.radius - SCOOP_MIN_RADIUS) /
       (SCOOP_MAX_RADIUS - SCOOP_MIN_RADIUS);
 
-    const t = Math.max(0, Math.min(1, own));
+    const t = Math.max(0, Math.min(0.9999, own));
 
-    // 0.75 .. 1.25 of the target, driven by this scoop's own size
-    const share =
-      1 - RING_SIZE_SPREAD + 2 * RING_SIZE_SPREAD * t;
+    const tier = Math.min(
+      RING_SIZE_STEPS.length - 1,
+      Math.floor(t * RING_SIZE_STEPS.length)
+    );
 
     return Math.min(
-      RING_SIZE_TARGET * share * spacingFrac,
+      RING_SIZE_TARGET * RING_SIZE_STEPS[tier] * spacingFrac,
       k.radius * ATTACHED_SCALE
     );
   }

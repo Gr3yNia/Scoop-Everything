@@ -2848,15 +2848,20 @@ function createKaleidoscope() {
   const identity =
     myIdentity || identityFor(CREATE_ID);
 
-  // The player's own colour anchors every artwork so theirs stays
-  // recognisable at a glance; the remaining colours still come from the
-  // round palette, so the round keeps its character.
-  const colors = [identity.colour];
+  // The player's own colour is always present, so theirs stays
+  // findable — but it no longer leads every single artwork: the anchor
+  // now lands in a random slot of the four, and the other three come
+  // from the round palette. A session therefore does not look like one
+  // repeated colour, while the round keeps its character.
+  const anchorSlot = floor(random(4));
+  const colors = [];
 
-  for (let i = 1; i < 4; i++) {
-    colors.push([
-      ...random(artworkPalette)
-    ]);
+  for (let i = 0; i < 4; i++) {
+    colors.push(
+      i === anchorSlot
+        ? [...identity.colour]
+        : [...random(artworkPalette)]
+    );
   }
 
   const fragments = [];
@@ -2893,8 +2898,16 @@ function createKaleidoscope() {
 
     // Which of the four approved families, and the seed that makes
     // this scoop a unique variation of it.
-    family:
-      myIdentity ? myIdentity.family : "silk-petal",
+    //
+    // The family is picked fresh for every scoop. Tying it to the
+    // device — what this did before — meant one player's whole gallery
+    // was a single style for ever, which read as "the game only has one
+    // artwork". The seed still derives from the artwork id, so the same
+    // piece keeps the same structure on the phone, the display and the
+    // gallery record.
+    family: familyForIndex(
+      floor(random(ARTWORK_FAMILIES.length))
+    ),
     seed: seedFromId(artworkId),
 
     x,
