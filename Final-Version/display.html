@@ -522,6 +522,15 @@ h1 {
   transition: opacity .3s;
 }
 
+/* .audio-controls already owns the bottom-right corner; during play
+   Reset Session moves under the presentation controls top-right
+   instead of sitting half-hidden behind the volume slider. */
+body.playing .reset {
+  right: 30px;
+  bottom: auto;
+  top: 76px;
+}
+
 .reset:hover,
 .reset:focus-visible {
   opacity: 1;
@@ -542,6 +551,24 @@ h1 {
 
   display: flex;
   gap: 10px;
+}
+
+/* During play the round timer owns the top-centre slot (both were
+   anchored to the same point, so 00:30 struck through Restart / End
+   Demo). The presentation controls step aside to the top-right. */
+body.playing .demo-controls {
+  left: auto;
+  right: 30px;
+  transform: none;
+}
+
+/* Round 1 parks the tutorial card across the bottom band, where the
+   volume controls sit as well. They step out for those 45 seconds and
+   return for Round 2, when nothing else occupies that corner. */
+body.round-discover .audio-controls {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .demo-btn {
@@ -1046,6 +1073,174 @@ body.playing .exhibition {
   }
 }
 
+/* ======================================
+   ROUND 1 — TUTORIAL OVERLAY
+   Bottom band so it never covers the
+   living universe; pointer-events none so
+   scooping is unaffected.
+====================================== */
+
+.tutorial-overlay {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 40;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity .7s ease;
+}
+
+.tutorial-overlay.is-visible { opacity: 1; }
+
+.tutorial-card {
+  background: rgba(14, 16, 23, .66);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 18px;
+  padding: 10px 18px 12px;
+  color: #EDEFF4;
+  font-family: system-ui, sans-serif;
+  text-align: center;
+  max-width: min(92vw, 540px);
+}
+
+.tutorial-title {
+  font-size: 10px;
+  letter-spacing: .22em;
+  color: #9AA3B5;
+  margin-bottom: 6px;
+}
+
+.tutorial-line {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #E7EAF1;
+  margin: 2px 0;
+}
+
+.tutorial-who {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: #8FD7FF;
+  margin-right: 8px;
+}
+
+.tutorial-step { display: none; }
+.tutorial-step.is-active { display: block; }
+
+/* Animated phone: finger lands, phone tips, finger lifts. */
+.demo-stage {
+  position: relative;
+  width: 168px;
+  height: 74px;
+  margin: 0 auto 4px;
+}
+
+.demo-phone {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 70px; height: 42px;
+  margin: -21px 0 0 -35px;
+  border: 2px solid #C9CFDD;
+  border-radius: 9px;
+  background: rgba(255,255,255,.05);
+  transform-origin: 50% 130%;
+  animation: scoopTilt 3.4s ease-in-out infinite;
+}
+
+.demo-phone::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(143,215,255,.34), rgba(143,215,255,.04));
+}
+
+.demo-finger {
+  position: absolute;
+  left: 50%; top: 24px;
+  width: 17px; height: 17px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: #F6D9A8;
+  box-shadow: 0 0 14px rgba(246, 217, 168, .85);
+  opacity: 0;
+  animation: scoopFinger 3.4s ease-in-out infinite;
+}
+
+@keyframes scoopTilt {
+  0%, 12%  { transform: rotate(0deg) translateY(0); }
+  38%, 58% { transform: rotate(-34deg) translateY(11px); }
+  80%,100% { transform: rotate(0deg) translateY(0); }
+}
+
+@keyframes scoopFinger {
+  0%, 10%   { opacity: 0; transform: translateY(0) scale(1); }
+  18%       { opacity: 1; }
+  38%, 58%  { opacity: 1; transform: translateY(15px) scale(1); }
+  74%       { opacity: 1; transform: translateY(3px) scale(1); }
+  88%, 100% { opacity: 0; transform: translateY(0) scale(.55); }
+}
+
+/* Step 2: tilt with directional arrows. */
+.tilt-stage {
+  position: relative;
+  width: 168px;
+  height: 56px;
+  margin: 0 auto 4px;
+}
+
+.tilt-phone {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 60px; height: 36px;
+  margin: -18px 0 0 -30px;
+  border: 2px solid #C9CFDD;
+  border-radius: 7px;
+  background: rgba(255,255,255,.05);
+  animation: tiltSway 2.8s ease-in-out infinite;
+}
+
+.tilt-phone::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(143,215,255,.30), rgba(143,215,255,.04));
+}
+
+.arrow {
+  position: absolute;
+  top: 50%;
+  margin-top: -15px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #8FD7FF;
+  opacity: .2;
+}
+
+.arrow.left  { left: 14px;  animation: arrowLeft  2.8s ease-in-out infinite; }
+.arrow.right { right: 14px; animation: arrowRight 2.8s ease-in-out infinite; }
+
+@keyframes tiltSway {
+  0%, 100% { transform: rotate(-15deg); }
+  50%      { transform: rotate(15deg); }
+}
+
+@keyframes arrowLeft {
+  0%, 100% { opacity: .18; transform: translateX(0); }
+  50%      { opacity: .95; transform: translateX(-7px); }
+}
+
+@keyframes arrowRight {
+  0%, 100% { opacity: .18; transform: translateX(0); }
+  50%      { opacity: .95; transform: translateX(7px); }
+}
+
 </style>
 </head>
 
@@ -1313,6 +1508,50 @@ body.playing .exhibition {
 
   </div>
 
+  <!-- ROUND 1 TUTORIAL (step 1 scoop, step 2 guide) -->
+
+  <div class="tutorial-overlay" id="tutorialOverlay">
+    <div class="tutorial-card">
+
+      <div class="tutorial-step is-active" id="tutorialStep1">
+        <div class="tutorial-title">STEP 1 · SCOOP</div>
+
+        <div class="demo-stage">
+          <div class="demo-phone"></div>
+          <div class="demo-finger"></div>
+        </div>
+
+        <p class="tutorial-line">
+          Hold, scoop down, then lift — keep your
+          finger on the screen.
+        </p>
+      </div>
+
+      <div class="tutorial-step" id="tutorialStep2">
+        <div class="tutorial-title">STEP 2 · GUIDE</div>
+
+        <div class="tilt-stage">
+          <span class="arrow left">‹</span>
+          <div class="tilt-phone"></div>
+          <span class="arrow right">›</span>
+        </div>
+
+        <p class="tutorial-line">
+          <strong>Well done!</strong>
+        </p>
+        <p class="tutorial-line">
+          <span class="tutorial-who">CREATE</span>
+          Now tilt your phone to guide your artworks.
+        </p>
+        <p class="tutorial-line">
+          <span class="tutorial-who">DISRUPT</span>
+          Now tilt your phone to guide your comets.
+        </p>
+      </div>
+
+    </div>
+  </div>
+
   <!-- MAIN COUNTDOWN -->
 
   <div
@@ -1467,14 +1706,69 @@ const GAME = {
   winTarget: 20
 };
 
-// Shared orbital ring used in Round 2. Capacity is 20 scoreable slots
-// plus one place for every artwork carried over from Round 1.
+// Shared orbital ring used in Round 2: exactly 20 places, and nothing
+// else. The artworks carried out of Round 1 do not take any of them —
+// they live in the inner spiral (see placeCarriedArtworksInSpiral),
+// where they stay visible and are out of reach of DISRUPT.
 const SLOTS = {
-  count: 20,            // additional empty places in Round 2
-  radius: 0.36,         // ring radius as a fraction of min(w, h)
+  count: 20,            // outer places in Round 2 — the only places
+  radius: 0.44,         // ring radius as a fraction of min(w, h)
   attachDistance: 0.05, // normalised distance at which a free artwork snaps
-  ringSpeed: 0.00018    // radians per millisecond
+
+  // Independent drift. This replaces the old shared ring rotation: every
+  // place breathes on its own phase instead of marching around with all
+  // the others, so the orbit never reads as a ferris wheel.
+  //
+  // The radial component is what you actually see (±21px at 700px tall)
+  // and it is safe: moving apart along the radius can only ever push two
+  // neighbours further apart. The angular component is deliberately kept
+  // to a hair, because two places drifting towards each other along the
+  // ring is the one motion that could make their bodies touch.
+  driftRadial: 0.030,   // fraction of min(w, h)
+  driftAngle: 0.006     // radians — about 1.8px along the ring
 };
+
+// The inner spiral: up to three concentric layers holding every artwork
+// carried over from Round 1.
+const INNER_LAYERS = 3;
+
+// Old artworks are drawn at 62% of an outer place's radius, so the new
+// Round 2 creations are unmistakably the larger, dominant pieces.
+const INNER_DOMINANCE = 0.62;
+
+// Clearance kept between the outermost inner artwork's edge and the
+// reach of the drifting outer places.
+const INNER_EDGE_GAP = 0.012;
+
+// How much of its scooped radius an attached artwork keeps on the ring.
+// Stage 5.4: 1.0 overlapped neighbouring places and hid the empty
+// markers, so attached pieces are drawn noticeably smaller. This is a
+// visual scale only — collision keeps using k.radius. On top of it the
+// radius is clamped by ATTACHED_MAX_FRACTION, which is what actually
+// guarantees no overlap at any ring size.
+const ATTACHED_SCALE = 0.55;
+
+// How much of the gap between neighbouring places an attached artwork
+// may fill.
+//
+// 0.50 would make two adjacent bodies touch exactly on a static ring,
+// but the places drift independently now, and drift is the thing that
+// decides the number. Worst case is both neighbours at the deepest
+// point of their radial breath (inward by driftRadial) at the same
+// moment as their angular jitter pulls them together:
+//
+//   chord_min  = 2 x (0.44 - driftRadial) x sin((2*pi/20 - 2 x driftAngle) / 2)
+//              = 2 x 0.410 x sin(0.15108)
+//              = 0.1234 x min(w,h)
+//   2 x radius = 2 x 0.435 x spacing = 2 x 0.435 x 0.1382 x min(w,h)
+//              = 0.1203 x min(w,h)
+//
+// so at 0.435 two bodies keep at least ~0.003 x min(w,h) — about 2px —
+// of daylight between them at the worst possible moment, and about 12px
+// at a typical one. That is the largest value that is overlap-proof for
+// the whole drift cycle; the soft halo around a piece still reaches
+// 1.15x its radius, which reads as luminosity rather than as contact.
+const ATTACHED_MAX_FRACTION = 0.435;
 
 // Shared beat clock. The display owns the epoch so every device taps
 // the same pulse; Stage 5's heartbeat and Stage 3+ music hang off it.
@@ -1490,8 +1784,8 @@ let beatEpoch = 0;
 // game flow rather than being copied per round.
 const ROUNDS = {
   1: {
-    label: "ROUND 1 · DISCOVER",
-    roundMs: 30000,
+    label: "ROUND 1 — TUTORIAL",
+    roundMs: 45000,
     practice: true
   },
   2: {
@@ -1560,6 +1854,14 @@ function identityFor(participantId) {
 // are untouched, so their soft internal layering is preserved.
 const FADE_LAYERS = 10;
 const OLDEST_OPACITY = 0.68;
+
+// Round 1 is a tutorial: each CREATE player may have up to this many
+// artworks at once. An 11th retires that player's OWN oldest piece and
+// nobody else's. Round 2 does not use this limit — it has the
+// three-unattached rule instead, and the pieces carried over from
+// Round 1 are already settled in the inner spiral, so they never count
+// against it either.
+const TUTORIAL_LIMIT = 10;
 
 // ========================================
 // QR CODES
@@ -1656,6 +1958,21 @@ const recoveryNumber =
 const countdownOverlay =
   document.getElementById(
     "countdownOverlay"
+  );
+
+const tutorialOverlay =
+  document.getElementById(
+    "tutorialOverlay"
+  );
+
+const tutorialStep1 =
+  document.getElementById(
+    "tutorialStep1"
+  );
+
+const tutorialStep2 =
+  document.getElementById(
+    "tutorialStep2"
   );
 
 const countdownNumber =
@@ -1788,7 +2105,12 @@ function paintNickname(
   ctx.textBaseline = baseline;
 
   ctx.lineJoin = "round";
-  ctx.lineWidth = Math.max(2, fontSize * 0.3);
+
+  // Strictly proportional, like the type itself: the outline is always
+  // 30% of the font size, so a nickname scales as one piece of type
+  // instead of text inside a fixed frame. The 0.5px guard only stops a
+  // zero-width stroke, which canvas would simply drop.
+  ctx.lineWidth = Math.max(0.5, fontSize * 0.3);
   ctx.strokeStyle =
     rgba(outline, 0.92 * opacity);
   ctx.strokeText(text, x, y);
@@ -1831,11 +2153,15 @@ const captureLog = [];
 
 // Ring state, computed when Round 2 begins.
 let slotCapacity = 0;
-let ringAngle = 0;
-let lastRingAt = 0;
+
+// Drawing radius shared by every artwork carried over from Round 1,
+// computed once at the transition when the three inner layers are laid
+// out. Zero outside Round 2.
+let innerArtworkRadius = 0;
 
 let countdownEndsAt = 0;
 let roundEndsAt = 0;
+let roundStartedAt = 0;
 let recoveryEndsAt = 0;
 
 let gameWinner = null;
@@ -2127,13 +2453,36 @@ function slotAngle(index) {
   return -Math.PI / 2 + (index / slotCapacity) * Math.PI * 2;
 }
 
-// Normalised screen position of a slot at the current ring rotation.
+// Normalised screen position of one of the 20 outer places.
+//
+// There is no shared ring angle any more: each place drifts on its own
+// phase, breathing slowly in and out of the circle with only a hair of
+// sideways jitter, so the orbit lives and breathes without ever turning
+// as one rigid wheel (no "London Eye").
+//
+// Both callers (the artwork itself and the empty marker for that place)
+// go through this function, so a marker always sits exactly where a
+// piece would land.
 function slotPosition(index) {
   const w = shared.clientWidth;
   const h = shared.clientHeight;
   const shortest = Math.min(w, h);
-  const r = shortest * SLOTS.radius;
-  const a = slotAngle(index) + ringAngle;
+  const now = performance.now();
+
+  const r =
+    shortest * SLOTS.radius +
+    Math.sin(
+      now * (0.00012 + (index % 5) * 0.000031) + index * 2.3
+    ) *
+      shortest *
+      SLOTS.driftRadial;
+
+  const a =
+    slotAngle(index) +
+    Math.sin(
+      now * (0.00009 + (index % 7) * 0.000027) + index * 1.7
+    ) *
+      SLOTS.driftAngle;
 
   return {
     x: (w / 2 + Math.cos(a) * r) / w,
@@ -2175,34 +2524,39 @@ function nearestFreeSlot(x, y) {
   return best;
 }
 
-// The empty places waiting for an artwork. Drawn behind the artworks so
-// a claimed place is covered by the piece sitting in it. Dark dashed
-// rings keep them legible on the light-grey Round 2 background.
+// The empty places waiting for an artwork — and only those: markers
+// belong to the 20 outer places, so the inner spiral where the Round 1
+// artworks live never shows a marker, only the pieces themselves.
+//
+// Drawn behind the artworks so a claimed place is covered by the piece
+// sitting in it. They are deliberately the quietest thing on the ring —
+// small, faint, dashed — so an occupied place is always the thing your
+// eye lands on: an artwork is ~93px across here against a ~16px marker.
+// They follow the same drift as the places themselves.
 function drawEmptySlots(ctx, w, h) {
   const shortest = Math.min(w, h);
-  const r = shortest * SLOTS.radius;
-  const dot = Math.max(3, shortest * 0.007);
+  const dot = Math.max(2.5, shortest * 0.0055);
 
   ctx.save();
 
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([6, 7]);
-  ctx.strokeStyle = "rgba(52,59,77,0.30)";
-  ctx.fillStyle = "rgba(52,59,77,0.45)";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 6]);
+  ctx.strokeStyle = "rgba(52,59,77,0.16)";
+  ctx.fillStyle = "rgba(52,59,77,0.26)";
 
   for (let i = 0; i < slotCapacity; i++) {
     if (isSlotOccupied(i)) continue;
 
-    const a = slotAngle(i) + ringAngle;
-    const x = w / 2 + Math.cos(a) * r;
-    const y = h / 2 + Math.sin(a) * r;
+    const p = slotPosition(i);
+    const x = p.x * w;
+    const y = p.y * h;
 
     ctx.beginPath();
-    ctx.arc(x, y, dot * 2.6, 0, Math.PI * 2);
+    ctx.arc(x, y, dot * 2.1, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(x, y, dot, 0, Math.PI * 2);
+    ctx.arc(x, y, dot * 0.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -2210,32 +2564,108 @@ function drawEmptySlots(ctx, w, h) {
   ctx.restore();
 }
 
-// Round 2: place every artwork carried over from Round 1 on the ring.
-// They occupy the first places, can be captured by DISRUPT, but never
-// score for CREATE (E1) — only attachments made during Round 2 do.
+// Round 2: move every artwork carried over from Round 1 into the inner
+// spiral, and leave the whole outer ring to the new game.
 //
-// Capacity is 20 additional places plus whatever carried over: 8
-// carried in gives 28 usable positions. It is fixed for the round on
-// purpose — new Round 2 artworks are free until they claim one of the
-// 20 open places, so they add occupancy, never capacity. Captures free
-// a place without shrinking it.
-function placeCarriedArtworksOnRing() {
-  slotCapacity = SLOTS.count + sharedArtworks.length;
+// The structure:
+//   • the old artworks form up to three concentric inner layers, with
+//     each layer's radius derived from how many pieces it holds, so every
+//     piece keeps a visible gap to its neighbours and to the layer below;
+//   • they stay visible for the whole round and are protected — DISRUPT
+//     cannot capture them (checkCollisions treats contact with one as a
+//     harmless sparkle, exactly like Round 1);
+//   • they carry no place index, so they never show an empty marker;
+//   • the outer ring holds exactly SLOTS.count = 20 places, and that is
+//     where all Round 2 creation, capture and scoring happens.
+//
+// The layout is computed once, here, and never recomputed: each piece
+// keeps its layer and its angle for the whole round, so nothing ever
+// slides to a new spot. Capacity is fixed too — a capture frees a place
+// without shrinking the ring, and when all 20 are taken a new artwork
+// simply waits until one opens up.
+function placeCarriedArtworksInSpiral() {
+  const carried = sharedArtworks.length;
+
+  slotCapacity = SLOTS.count;
+  innerArtworkRadius = 0;
 
   const now = performance.now();
 
-  for (let i = 0; i < sharedArtworks.length; i++) {
-    const k = sharedArtworks[i];
+  if (carried === 0) return;
 
-    k.slotIndex = i;
-    k.preExisting = true;
+  const w = shared.clientWidth;
+  const h = shared.clientHeight;
+  const shortest = Math.min(w, h);
 
-    // Stage 5.3: ring peers, not depth-stack layers. They arrive at
-    // full visibility and then hold it for the whole round, so a
-    // carried artwork stays clearly recognisable until it is captured.
-    k.opacityFrom = getOpacity(k, now);
-    k.opacityTo = 1;
-    k.transitionStartedAt = now;
+  // How large an outer piece will be — the measure the inner spiral has
+  // to stay visibly smaller than.
+  const outerSpacing =
+    (Math.PI * 2 * shortest * SLOTS.radius) / slotCapacity;
+
+  const outerRadius = Math.min(
+    0.15 * shortest * ATTACHED_SCALE,
+    outerSpacing * ATTACHED_MAX_FRACTION
+  );
+
+  // Room left for the spiral: the ring radius, minus the outward reach
+  // of the drifting outer places, minus one outer artwork's radius,
+  // minus a gap of background.
+  const clearance =
+    shortest * SLOTS.radius -
+    shortest * SLOTS.driftRadial -
+    outerRadius -
+    shortest * INNER_EDGE_GAP;
+
+  const layers = Math.min(INNER_LAYERS, carried);
+  const perLayer = Math.ceil(carried / INNER_LAYERS);
+
+  // Fit. The densest layer decides how far out the innermost ring has
+  // to sit to clear its own neighbours (R ≥ count × radius × 1.15 / π),
+  // every layer above it has to clear the layer below (a step of two
+  // bodies plus a gap), and the outermost piece's own edge has to end
+  // inside the clearance. Solving that for the piece radius gives the
+  // largest size that fits all three constraints at once.
+  const fit =
+    clearance /
+    ((perLayer * 1.15) / Math.PI +
+      (layers - 1) * 2 * 1.15 +
+      1);
+
+  innerArtworkRadius = Math.max(
+    8,
+    Math.min(outerRadius * INNER_DOMINANCE, fit)
+  );
+
+  const baseR =
+    (perLayer * innerArtworkRadius * 1.15) / Math.PI;
+
+  const layerStep = 2 * innerArtworkRadius * 1.15;
+
+  for (let layer = 0; layer < layers; layer++) {
+    const from = Math.floor((layer * carried) / layers);
+    const to = Math.floor(((layer + 1) * carried) / layers);
+    const count = Math.max(1, to - from);
+    const R = baseR + layer * layerStep;
+
+    // Each layer is staggered by half a step so pieces in different
+    // layers never line up radially — that reads as a spiral instead of
+    // as concentric rings of a target.
+    const offset =
+      -Math.PI / 2 + (Math.PI / count) * layer;
+
+    for (let j = 0; j < count; j++) {
+      const k = sharedArtworks[from + j];
+      const a = offset + (j / count) * Math.PI * 2;
+
+      k.x = (w / 2 + Math.cos(a) * R) / w;
+      k.y = (h / 2 + Math.sin(a) * R) / h;
+      k.slotIndex = null;
+      k.preExisting = true;
+
+      k.opacityFrom = getOpacity(k, now);
+      k.opacityTo = 1;
+      k.transitionStartedAt = now;
+    }
   }
 }
 
@@ -2300,7 +2730,11 @@ function tryAttachments() {
 
   for (let i = 0; i < sharedArtworks.length; i++) {
     const k = sharedArtworks[i];
-    if (k.slotIndex != null) continue;
+
+    // Carried from Round 1: already placed in the inner spiral and
+    // outside the contest — it never claims one of the 20 places.
+    if (k.slotIndex != null || k.preExisting) continue;
+
     attachArtwork(k);
   }
 }
@@ -2441,6 +2875,45 @@ function startCountdown() {
 // GAME START
 // ========================================
 
+// Round 1 runs as a two-step tutorial on the shared display: a looping
+// scoop demonstration for the first ten seconds, then a short "well
+// done" and the steering prompt. It sits in a bottom band with
+// pointer-events off, and fades out before the round ends, so it never
+// covers the living universe or blocks a scoop.
+const TUTORIAL_STEP1_MS = 10000;
+const TUTORIAL_FADE_MS = 4000;
+
+function updateTutorial(now) {
+  if (!tutorialOverlay) return;
+
+  const visible =
+    gamePhase === "playing" &&
+    currentRound === 1 &&
+    roundStartedAt > 0;
+
+  if (!visible) {
+    tutorialOverlay.classList.remove("is-visible");
+    return;
+  }
+
+  const elapsed = now - roundStartedAt;
+
+  if (elapsed < TUTORIAL_STEP1_MS) {
+    if (tutorialStep1) tutorialStep1.classList.add("is-active");
+    if (tutorialStep2) tutorialStep2.classList.remove("is-active");
+  } else {
+    if (tutorialStep1) tutorialStep1.classList.remove("is-active");
+    if (tutorialStep2) tutorialStep2.classList.add("is-active");
+  }
+
+  const fadeAt = ROUNDS[1].roundMs - TUTORIAL_FADE_MS;
+
+  tutorialOverlay.classList.toggle(
+    "is-visible",
+    elapsed < fadeAt
+  );
+}
+
 function startRound() {
   gamePhase = "playing";
 
@@ -2456,6 +2929,10 @@ function startRound() {
 
   roundEndsAt =
     now + settings.roundMs;
+
+  // Drives the Round 1 tutorial overlays: step 1 for the first ten
+  // seconds, step 2 after that, fading out before the round ends.
+  roundStartedAt = now;
 
   // Shared beat clock: every device derives its pulses from this epoch,
   // so the heartbeat and music stay in step without per-beat traffic.
@@ -2489,11 +2966,14 @@ function startRound() {
 
     recoveryRemainingMs: 0,
 
-    // Artworks already holding a place on the ring: phones must not
-    // steer these, they belong to the orbit now.
+    // Artworks already living in the protected inner spiral: phones
+    // must not steer these, and they do not count towards the phone's
+    // three-unattached budget.
     carriedIds:
       currentRound === 2
-        ? sharedArtworks.map(k => k.artworkId)
+        ? sharedArtworks
+            .filter((k) => k.preExisting)
+            .map((k) => k.artworkId)
         : []
   });
 
@@ -2541,6 +3021,17 @@ function sendGameState() {
     artworkCount:
       sharedArtworks.length,
 
+    // The artworks living in the protected inner spiral. A phone that
+    // missed game-start — a rejoin, a backgrounded tab — still has to
+    // leave these alone and keep them out of its three-unattached
+    // count, so the list travels with every state sync too.
+    carriedIds:
+      currentRound === 2
+        ? sharedArtworks
+            .filter((k) => k.preExisting)
+            .map((k) => k.artworkId)
+        : [],
+
     fragmentCount:
       countActiveFragments(
         performance.now()
@@ -2548,6 +3039,49 @@ function sendGameState() {
   });
 
   lastStateSentAt = now;
+}
+
+// The CREATE phone draws the display's positions rather than its own
+// simulation, so the shared screen and the phone cannot drift apart.
+// Sent often enough to look continuous, and only while a round runs.
+const POSITION_INTERVAL = 120;
+let lastPositionSentAt = 0;
+
+function sendArtworkPositions() {
+  if (gamePhase !== "playing") return;
+
+  const now = Date.now();
+
+  if (now - lastPositionSentAt < POSITION_INTERVAL) return;
+  lastPositionSentAt = now;
+
+  const w = shared.clientWidth;
+  const h = shared.clientHeight;
+
+  if (w <= 0 || h <= 0 || sharedArtworks.length === 0) return;
+
+  const list = [];
+
+  for (let i = 0; i < sharedArtworks.length; i++) {
+    const k = sharedArtworks[i];
+    const p = getArtworkPosition(k, w, h, performance.now());
+
+    list.push({
+      id: k.artworkId,
+      x: p.x / w,
+      y: p.y / h,
+
+      // The fraction the display itself draws at, so both screens
+      // agree on how large this piece is — position and size travel
+      // together.
+      r: artworkRadiusFraction(k)
+    });
+  }
+
+  emitGame("artwork-positions", {
+    roundId,
+    artworks: list
+  });
 }
 
 // ========================================
@@ -2674,10 +3208,18 @@ function receiveCreate(data) {
 // CREATE phones steer their free artworks as one formation and report
 // the positions. The display only applies them to pieces it has not
 // already placed, so a snap already made cannot be pulled back out.
+// Per-player steering offset, in normalised units, sent by each CREATE
+// phone. Round 1's shared composition shifts by this so the display
+// responds to the same gesture the player makes.
+const participantSteer = new Map();
+
+// How strongly a full-lock tilt (±0.45) moves the composition, as a
+// fraction of the shorter screen side.
+const STEER_GAIN = 0.45;
+
 function receiveFormation(data) {
   if (
-    gamePhase !== "playing" ||
-    currentRound !== 2
+    gamePhase !== "playing"
   ) {
     return;
   }
@@ -2705,6 +3247,19 @@ function receiveFormation(data) {
     nicknames.set(participantId, data.nickname);
   }
 
+  // Steering input. Round 1 folds this into the shared composition;
+  // Round 2 still uses the absolute positions below.
+  if (
+    Number.isFinite(data.offsetX) ||
+    Number.isFinite(data.offsetY)
+  ) {
+    participantSteer.set(participantId, {
+      x: Number.isFinite(data.offsetX) ? data.offsetX : 0,
+      y: Number.isFinite(data.offsetY) ? data.offsetY : 0,
+      at: Date.now()
+    });
+  }
+
   if (!Array.isArray(data.artworks)) return;
 
   for (let i = 0; i < data.artworks.length; i++) {
@@ -2720,8 +3275,9 @@ function receiveFormation(data) {
         continue;
       }
 
-      // Already on the ring: the phone must not move it any more.
-      if (k.slotIndex != null) break;
+      // Already on the ring, or carried over from Round 1 into the
+      // inner spiral: the phone must not move it any more.
+      if (k.slotIndex != null || k.preExisting) break;
 
       if (Number.isFinite(incoming.x)) k.x = incoming.x;
       if (Number.isFinite(incoming.y)) k.y = incoming.y;
@@ -2745,11 +3301,11 @@ function receiveGalleryRequest(data) {
 
   const id = data.participantId;
 
-  // The CREATE player's surviving gallery: every one of my artworks
-  // currently holding a place on the shared ring. The display owns that
-  // live state, so it is authoritative after a reconnect — and since
-  // Stage 5.2 removed the layer cap, a piece can only leave it by being
-  // captured or by a reset.
+  // The CREATE player's surviving gallery: my artworks that are still
+  // in play — either holding one of the 20 places, or living on as a
+  // protected piece in the inner spiral. The display owns that live
+  // state, so it is authoritative after a reconnect, and a piece can
+  // only leave it by being captured (outer pieces only) or a reset.
   //
   // attachmentLog is deliberately not the source here: it is the
   // lifetime record behind the separate running total below, and it
@@ -2759,7 +3315,13 @@ function receiveGalleryRequest(data) {
   for (let i = 0; i < sharedArtworks.length; i++) {
     const k = sharedArtworks[i];
 
-    if (k.participantId !== id || k.slotIndex == null) continue;
+    if (k.participantId !== id) continue;
+
+    // Either holding one of the 20 outer places, or carried over from
+    // Round 1 and living in the protected inner spiral — both are still
+    // mine, and neither has gone. A new piece waiting for a place has
+    // never been part of the gallery.
+    if (k.slotIndex == null && !k.preExisting) continue;
 
     // Never hand back a piece DISRUPT has taken.
     if (capturedArtworkIds.has(k.artworkId)) continue;
@@ -2922,9 +3484,43 @@ function addSharedArtwork(
     artwork
   );
 
-  // Stage 5.2: no FIFO eviction. Artworks stay until DISRUPT captures
-  // them or the round is cleared. The renderer's own geometry cache
-  // (artwork.js MAX_CACHE) is a separate concern and still evicts.
+  // Stage 5.2: no FIFO eviction of the general kind. The only removal
+  // besides a capture is the Round 1 tutorial limit below, which is
+  // scoped to one player's own artworks.
+  if (currentRound === 1) {
+    enforceTutorialLimit(participantId);
+  }
+}
+
+// Round 1 tutorial cap: keep at most TUTORIAL_LIMIT artworks per
+// CREATE player by retiring that player's oldest. sharedArtworks is in
+// arrival order, so the player's first entry is their oldest — another
+// player's pieces are never touched.
+function enforceTutorialLimit(participantId) {
+  const mine = [];
+
+  for (let i = 0; i < sharedArtworks.length; i++) {
+    const k = sharedArtworks[i];
+
+    if (
+      k.participantId === participantId &&
+      !k.erasing
+    ) {
+      mine.push(k);
+    }
+  }
+
+  while (mine.length > TUTORIAL_LIMIT) {
+    const oldest = mine.shift();
+    const index = sharedArtworks.indexOf(oldest);
+
+    if (index === -1) continue;
+
+    sharedArtworks.splice(index, 1);
+
+    // Silent: this is housekeeping, not a capture.
+    notifyArtworkRemoved(oldest, "tutorial-limit");
+  }
 }
 
 // ========================================
@@ -3004,10 +3600,25 @@ function compositionPosition(k, w, h, time) {
   const wobble =
     Math.sin(time * 0.0004 + index * 1.7) * shortest * 0.018;
 
-  const px = w / 2 + Math.cos(angle) * radius +
+  let px = w / 2 + Math.cos(angle) * radius +
     Math.cos(angle + Math.PI / 2) * wobble;
-  const py = h / 2 + Math.sin(angle) * radius +
+  let py = h / 2 + Math.sin(angle) * radius +
     Math.sin(angle + Math.PI / 2) * wobble;
+
+  // Player steering: the composition follows the CREATE player who owns
+  // this piece instead of ignoring them, so the shared screen and the
+  // phone respond to the same gesture. Clamped so a full-lock tilt
+  // cannot push a piece off the screen.
+  const steer = participantSteer.get(k.participantId);
+
+  if (steer) {
+    px += steer.x * shortest * STEER_GAIN;
+    py += steer.y * shortest * STEER_GAIN;
+  }
+
+  const margin = shortest * 0.10;
+  px = Math.max(margin, Math.min(w - margin, px));
+  py = Math.max(margin, Math.min(h - margin, py));
 
   return { x: px, y: py };
 }
@@ -3018,9 +3629,12 @@ function getArtworkPosition(
   h,
   time
 ) {
-  // Round 2: an artwork holding a place sits on the shared ring, and a
-  // free one follows the formation its CREATE player is steering. Every
-  // path here returns pixels.
+  // Round 2, three kinds of position:
+  //   • on one of the 20 outer places — follows that place's drift;
+  //   • carried over from Round 1 — a fixed spot in the inner spiral,
+  //     decided once at the transition;
+  //   • a new piece still waiting — the last position the phone sent.
+  // Every path returns pixels.
   if (currentRound === 2) {
     if (k.slotIndex != null) {
       const p = slotPosition(k.slotIndex);
@@ -3391,6 +4005,11 @@ function checkCollisions(time) {
 
       let hitIndex = -1;
 
+      // An artwork carried over from Round 1 lives in the inner spiral
+      // and is protected: a comet may touch it (the same gentle sparkle
+      // as Round 1) but it is never a capture target.
+      let protectedIndex = -1;
+
       // Stage 5.3: how close the winner actually was to the impact
       // point. The old loop took the first match it found scanning
       // from the end of the array, so on a full ring it could capture
@@ -3451,6 +4070,15 @@ function checkCollisions(time) {
           artworkRadius +
           fragmentRadius
         ) {
+          // Protected: never a claim, only a touch.
+          if (k.preExisting === true) {
+            if (protectedIndex === -1) {
+              protectedIndex = i;
+            }
+
+            continue;
+          }
+
           if (distance < nearestDistance) {
             nearestDistance = distance;
             hitIndex = i;
@@ -3458,17 +4086,24 @@ function checkCollisions(time) {
         }
       }
 
-      if (
-        hitIndex === -1
-      ) {
+      // Nothing claimable in reach. A protected piece may still be
+      // touched — but only so it sparkles back, never so it is taken.
+      const contactIndex =
+        hitIndex !== -1 ? hitIndex : protectedIndex;
+
+      if (contactIndex === -1) {
         continue;
       }
 
       // ROUND 1 — HARMLESS CONTACT
-      //
-      // A gentle twinkle where the two meet and a quiet musical
-      // answer. The comet keeps drifting; the artwork keeps living.
-      if (peaceful) {
+      // Also the answer to touching a protected artwork carried from
+      // Round 1 into Round 2: a gentle twinkle where the two meet and a
+      // quiet musical answer. The comet keeps drifting; the artwork
+      // keeps living.
+      if (
+        peaceful ||
+        (hitIndex === -1 && protectedIndex !== -1)
+      ) {
         const contactKey =
           participantId + ":" + id;
 
@@ -3483,7 +4118,7 @@ function checkCollisions(time) {
 
         cometContactAt.set(contactKey, time);
 
-        const touched = sharedArtworks[hitIndex];
+        const touched = sharedArtworks[contactIndex];
         const spot = getArtworkPosition(
           touched,
           w,
@@ -3796,15 +4431,9 @@ function updateGame(now) {
     return;
   }
 
-  // Ring rotation and slot attachment only matter once Round 2 starts.
+  // Round 2 keeps its 20 places alive: every place drifts on its own
+  // phase inside slotPosition, so there is no shared angle to advance.
   if (currentRound === 2) {
-    if (lastRingAt) {
-      ringAngle +=
-        SLOTS.ringSpeed * (now - lastRingAt);
-    }
-
-    lastRingAt = now;
-
     tryAttachments();
     updateScoreboard();
   }
@@ -3837,10 +4466,10 @@ function advanceRound() {
   // background while the briefing is still on screen.
   applyRoundTheme();
 
-  // Round 1's artworks carry into Round 2: they take the first places
-  // on the shared ring, stay capturable by DISRUPT, and never score for
-  // CREATE (E1). Nothing is cleared here any more.
-  placeCarriedArtworksOnRing();
+  // Round 1's artworks carry into Round 2 as the protected inner
+  // spiral: still visible, never capturable, never scoring. Nothing is
+  // cleared here any more.
+  placeCarriedArtworksInSpiral();
 
   showRoundBriefing();
 }
@@ -3913,6 +4542,7 @@ function resetGame() {
 
   countdownEndsAt = 0;
   roundEndsAt = 0;
+  roundStartedAt = 0;
   recoveryEndsAt = 0;
 
   recoveryStarted = false;
@@ -3929,8 +4559,7 @@ function resetGame() {
   attachmentLog.length = 0;
   captureLog.length = 0;
   slotCapacity = 0;
-  ringAngle = 0;
-  lastRingAt = 0;
+  innerArtworkRadius = 0;
   beatEpoch = 0;
 
   updateScoreboard();
@@ -4557,8 +5186,8 @@ function drawOneKaleidoscopeLegacy(
   ctx.fill();
 
   // Owner's nickname at the centre of their artwork. Counter-rotated so
-  // it stays upright while the artwork spins, and scaled with the
-  // artwork so it stays legible on small pieces.
+  // it stays upright while the artwork spins, and strictly proportional
+  // to the artwork so the label always belongs to its piece.
   const label =
     k.nickname || nicknameFor(k.participantId);
 
@@ -4572,7 +5201,7 @@ function drawOneKaleidoscopeLegacy(
       label,
       0,
       radius * 0.30,
-      Math.max(9, radius * 0.13),
+      radius * 0.13,
       "middle",
       opacity
     );
@@ -4581,6 +5210,41 @@ function drawOneKaleidoscopeLegacy(
   }
 
   ctx.restore();
+}
+
+// Radius of an artwork as a fraction of the short screen edge — the
+// single rule that decides how large a piece looks. Both the display's
+// renderer and the artwork-positions stream use it, so a phone draws
+// exactly the proportions the audience sees: a small piece in the
+// inner spiral stays small there too, instead of being drawn at the
+// phone's own full size.
+function artworkRadiusFraction(k) {
+  const shortest = Math.min(
+    shared.clientWidth,
+    shared.clientHeight
+  );
+
+  if (shortest <= 0) return k.radius;
+
+  // A piece holding one of the 20 places grows to its spacing, which is
+  // what makes the new Round 2 creations the dominant ones.
+  if (k.slotIndex != null && slotCapacity > 0) {
+    const spacing =
+      (Math.PI * 2 * shortest * SLOTS.radius) / slotCapacity;
+
+    return Math.min(
+      k.radius * ATTACHED_SCALE,
+      (spacing * ATTACHED_MAX_FRACTION) / shortest
+    );
+  }
+
+  // A carried piece keeps the one size its three inner layers were laid
+  // out for, on every screen.
+  if (k.preExisting && innerArtworkRadius > 0) {
+    return innerArtworkRadius / shortest;
+  }
+
+  return k.radius;
 }
 
 // Draws one artwork using the shared renderer, then the owner's
@@ -4595,7 +5259,19 @@ function drawOneKaleidoscope(
 ) {
   const position = getArtworkPosition(k, w, h, time);
   const shortest = Math.min(w, h);
-  const radius = k.radius * shortest;
+
+  // Sizing hierarchy in Round 2:
+  //   • a piece on one of the 20 outer places grows to its spacing —
+  //     those are the large, dominant artworks;
+  //   • a piece carried over from Round 1 sits at the one size the
+  //     three inner layers were laid out for, always smaller than an
+  //     outer piece;
+  //   • a new piece that has not found a place yet keeps the size it
+  //     was scooped at.
+  // Collision detection is deliberately NOT scaled with this — see
+  // checkCollisions.
+  const radius =
+    artworkRadiusFraction(k) * shortest;
 
   renderArtwork(
     ctx,
@@ -4612,10 +5288,12 @@ function drawOneKaleidoscope(
       detail: radius < 48 ? 0.55 : 1,
       glow: 1,
 
-      // A piece holding a place on the ring is ATTACHED; everything
-      // else derives GUIDED from its own movement.
+      // A piece holding a place, or a settled piece from Round 1, is
+      // ATTACHED; a free one derives GUIDED from its own movement.
       state:
-        k.slotIndex != null ? "attached" : undefined
+        k.slotIndex != null || k.preExisting
+          ? "attached"
+          : undefined
     }
   );
 
@@ -4627,12 +5305,17 @@ function drawOneKaleidoscope(
 
     ctx.translate(position.x, position.y);
 
+    // Strictly proportional: the name is 13% of the piece's radius and
+    // paintNickname strokes its outline at 30% of that size, so a name
+    // always belongs to the artwork it labels — a large outer piece
+    // carries a large name, a small inner piece a small one. No
+    // minimum, deliberately: no two sizes are fudged to the same text.
     paintNickname(
       ctx,
       label,
       0,
       radius * 0.30,
-      Math.max(9, radius * 0.13),
+      radius * 0.13,
       "middle",
       opacity
     );
@@ -5090,6 +5773,12 @@ function animate(time) {
 
   // Round 1 heartbeat, pad and layer tones follow the shared beat.
   updateSoundscape(now);
+
+  // Round 1's two-step tutorial prompt.
+  updateTutorial(now);
+
+  // Keep the phones' view of every artwork in step with this screen.
+  sendArtworkPositions();
 
   if (
     gamePhase !== "lobby"

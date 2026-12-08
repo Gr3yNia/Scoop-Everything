@@ -293,6 +293,64 @@ let motionY = 0;
 // travel together as one steerable formation.
 let formationX = 0;
 let formationY = 0;
+
+// Positions the shared display sent for every artwork. Round 1's
+// composition only exists there — the phone cannot reproduce it because
+// it does not know the other players' pieces — so the display is the
+// authority and this is what the phone actually draws.
+const remotePositions = new Map();
+const REMOTE_FRESH_MS = 700;
+
+function receiveArtworkPositions(data) {
+  if (!data || !Array.isArray(data.artworks)) return;
+
+  if (
+    data.roundId != null &&
+    roundId != null &&
+    data.roundId !== roundId
+  ) {
+    return;
+  }
+
+  const at = Date.now();
+
+  for (let i = 0; i < data.artworks.length; i++) {
+    const a = data.artworks[i];
+
+    if (
+      !a ||
+      !Number.isFinite(a.x) ||
+      !Number.isFinite(a.y)
+    ) {
+      continue;
+    }
+
+    remotePositions.set(String(a.id), {
+      x: a.x,
+      y: a.y,
+
+      // The size the display draws this piece at, as a fraction of the
+      // short edge. Carried artworks sit small in the inner spiral on
+      // the shared screen, so they stay small here too instead of being
+      // drawn at the phone's own full size.
+      r: Number.isFinite(a.r) ? a.r : null,
+      at: at
+    });
+  }
+}
+
+// Falls back to the local simulation when the display stops sending
+// (round over, connection lost) so pieces never freeze on screen.
+function remotePositionFor(k, wallNow) {
+  const entry = remotePositions.get(
+    String(k.artworkId || k.id)
+  );
+
+  if (!entry) return null;
+  if (wallNow - entry.at > REMOTE_FRESH_MS) return null;
+
+  return entry;
+}
 let lastFormationSendAt = 0;
 let calibratePlayButton = null;
 
@@ -704,6 +762,8 @@ function setupReadyScreen() {
 
       <!-- STEP 2 — READY (after joining) -->
 
+      <!-- STEP 2 — READY. Onboarding is deliberately short: the
+           gesture walkthrough lives in Round 1, not here. -->
       <div id="create-ready-step" style="display:none">
 
         <div class="ready-heading" style="
@@ -712,30 +772,16 @@ function setupReadyScreen() {
           color:#85899A;
           margin-bottom:12px;
         ">
-          ROUND 1 · DISCOVER
+          YOU ARE CREATING
         </div>
 
-        <img
-          class="ready-guide"
-          src="./assets/Instructional-Guide-1.png"
-          alt="Three-step scoop gesture: hold the phone with a finger on the screen, scoop downward, then lift the phone back up without releasing your finger."
-          draggable="false"
-          style="
-            display:block;
-            width:100%;
-            height:auto;
-            border-radius:14px;
-            background:white;
-            margin-bottom:22px;
-          "
-        >
-
-        <p class="ready-duration" style="
-          font-size:12px;
+        <p style="
+          font-size:14px;
+          line-height:1.7;
           color:#74798A;
-          margin-bottom:18px;
+          margin:0 0 20px;
         ">
-          Round 1 is a 30-second discovery round.
+          Next up: Round 1, a short guided tutorial.
         </p>
 
         <button class="ready-button" id="create-ready-button" style="
@@ -1282,6 +1328,11 @@ function shareEvent(name, data, from) {
     return;
   }
 
+  if (name === "artwork-positions") {
+    receiveArtworkPositions(data);
+    return;
+  }
+
   if (name === "artwork-erased") {
     eraseArtworkFromNetwork(data);
     return;
@@ -1378,6 +1429,30 @@ function beginCountdown(data) {
   }
 }
 
+// The display owns which artworks are settled: the pieces carried out
+// of Round 1 now live in the protected inner spiral, and pieces that
+// claimed one of the 20 places belong to the ring. Marking them on the
+// phone stops it steering them — and, just as important, stops it
+// counting them against the three-unattached budget, which is only for
+// artworks still waiting for a place. Runs from both the round-start
+// event and the periodic state sync, so a rejoin is covered too.
+function markCarriedArtworks(data) {
+  if (!data || !Array.isArray(data.carriedIds)) return;
+
+  const carried = {};
+
+  for (let i = 0; i < data.carriedIds.length; i++) {
+    carried[String(data.carriedIds[i])] = true;
+  }
+
+  for (let i = 0; i < kaleidoscopes.length; i++) {
+    const k = kaleidoscopes[i];
+    const key = String(k.artworkId || k.id);
+
+    if (carried[key]) k.attached = true;
+  }
+}
+
 function beginGame(data) {
   roundId = data.roundId ?? roundId;
 
@@ -1414,22 +1489,11 @@ function beginGame(data) {
     totalScoops = 0;
   }
 
-  // Pieces the display has already placed on the ring must not be
-  // steered any more: Round 1 carry-over, or attached during Round 2.
-  if (Array.isArray(data.carriedIds)) {
-    const carried = {};
-
-    for (let i = 0; i < data.carriedIds.length; i++) {
-      carried[String(data.carriedIds[i])] = true;
-    }
-
-    for (let i = 0; i < kaleidoscopes.length; i++) {
-      const k = kaleidoscopes[i];
-      const key = String(k.artworkId || k.id);
-
-      if (carried[key]) k.attached = true;
-    }
-  }
+  // Artworks the display has already placed itself — Round 1 carry-over
+  // now sitting in the protected inner spiral, or attached during
+  // Round 2 — must not be steered, and must not count against this
+  // phone's three-unattached budget either.
+  markCarriedArtworks(data);
 
   formationX = 0;
   formationY = 0;
@@ -1496,6 +1560,11 @@ function synchronizeGame(data) {
   if (gamePhase !== "playing") {
     return;
   }
+
+  // A rejoin mid-round still has to know which of my artworks are the
+  // protected pieces from Round 1, so they stay unsteered and out of
+  // the three-unattached count.
+  markCarriedArtworks(data);
 
   if (Number.isFinite(data.remainingMs)) {
     roundEndsAt =
@@ -1684,6 +1753,12 @@ function resetGame() {
 
   if (readyOverlay) {
     readyOverlay.style.display = "flex";
+    readyOverlay.scrollTop = 0;
+  }
+
+  // Stale in-game HUD must never sit over the nickname step.
+  if (gameOverlay) {
+    gameOverlay.style.display = "none";
   }
 
   // Back to the nickname step. The name this device already chose stays
@@ -1710,6 +1785,21 @@ function resetGame() {
 
   if (joinStep) joinStep.style.display = "block";
   if (readyStep) readyStep.style.display = "none";
+
+  // The field must always come back editable, with this device's saved
+  // name in it, so a returning player can change it before starting.
+  const resetInput = document.getElementById(
+    "create-nickname"
+  );
+
+  if (resetInput) {
+    resetInput.disabled = false;
+    resetInput.readOnly = false;
+
+    if (!resetInput.value) {
+      resetInput.value = loadNickname();
+    }
+  }
 
   const hint = document.getElementById(
     "create-nickname-hint"
@@ -2236,9 +2326,11 @@ function updateFormationSteering() {
   motionX = tiltResponse(ry - neutralY);
   motionY = tiltResponse(rx - neutralX);
 
-  if (currentRound !== 2 || gamePhase !== "playing") return;
+  if (gamePhase !== "playing") return;
 
   // One shared offset for every free piece: they move as a formation.
+  // Both rounds steer — in Round 1 the display folds this offset into
+  // its shared composition, so what you tilt is what you see there too.
   formationX = constrain(
     formationX + motionX * ART.steeringSpeed,
     -0.45,
@@ -2270,7 +2362,6 @@ function countFreeArtworks() {
 function sendFormation() {
   if (
     gamePhase !== "playing" ||
-    currentRound !== 2 ||
     typeof shareEmit !== "function"
   ) {
     return;
@@ -2302,7 +2393,13 @@ function sendFormation() {
     participantId: CREATE_ID,
     nickname,
     roundId,
-    artworks: list
+    artworks: list,
+
+    // Steering input. The display folds this into its own composition
+    // in Round 1 and into the formation in Round 2, so the shared
+    // screen and this phone move from the same gesture.
+    offsetX: formationX,
+    offsetY: formationY
   });
 }
 
@@ -2515,10 +2612,16 @@ function addScoop() {
     return;
   }
 
-  // Formation limit: three free pieces at once. A scoop beyond that
-  // creates nothing — it plays the failure cue and points the player at
-  // the ring instead.
-  if (countFreeArtworks() >= ART.maxUnattached) {
+  // Round 2 keeps the three-unattached formation rule. Round 1 is the
+  // tutorial: the display lets each player hold up to TUTORIAL_LIMIT
+  // pieces and retires that player's own oldest when an 11th arrives,
+  // so nothing is blocked here.
+  const tutorial = currentRound === 1;
+
+  if (
+    !tutorial &&
+    countFreeArtworks() >= ART.maxUnattached
+  ) {
     playLimitTone();
     showFormationFullNotice();
     return;
@@ -2876,30 +2979,48 @@ function drawAllKaleidoscopes() {
         k.orbitSpeed *
         k.orbitDirection;
 
+    // The shared display owns every artwork's position: Round 1's
+    // composition only exists there, because this phone cannot know the
+    // other players' pieces. The local simulation below is only a
+    // fallback for the moments when those packets stop arriving.
+    const remote = remotePositionFor(k, Date.now());
+
     // In Round 2 a free piece follows the shared formation offset
     // instead of drifting on its own, so a player's pieces travel as one
     // steerable group. The display positions attached pieces itself.
     const steered =
       currentRound === 2 && !k.attached;
 
-    const x = steered
-      ? k.homeX + formationX * width
-      : k.homeX + cos(orbitAngle) * k.orbitRadius;
+    const x = remote
+      ? remote.x * width
+      : steered
+        ? k.homeX + formationX * width
+        : k.homeX + cos(orbitAngle) * k.orbitRadius;
 
-    const y = steered
-      ? k.homeY + formationY * height
-      : k.homeY + sin(orbitAngle) * k.orbitRadius;
+    const y = remote
+      ? remote.y * height
+      : steered
+        ? k.homeY + formationY * height
+        : k.homeY + sin(orbitAngle) * k.orbitRadius;
 
     // Normalised, so the display can place it identically.
     k.x = x / width;
     k.y = y / height;
+
+    // Size follows position: when the display has told us how large it
+    // draws this piece (it owns the ring and the inner spiral), we
+    // match it exactly; otherwise we fall back to our own scooped size.
+    const drawRadius =
+      remote && Number.isFinite(remote.r)
+        ? remote.r * Math.min(width, height)
+        : k.radius;
 
     renderArtwork(
       drawingContext,
       k,
       x,
       y,
-      k.radius,
+      drawRadius,
       Date.now(),
       {
         opacity: k.opacity,

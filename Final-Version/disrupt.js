@@ -692,6 +692,8 @@ function setupReadyScreen() {
 
       <!-- STEP 2 — READY (after joining) -->
 
+      <!-- STEP 2 — READY. Onboarding is deliberately short: the
+           gesture walkthrough lives in Round 1, not here. -->
       <div id="disrupt-ready-step" style="display:none">
 
         <div class="ready-heading" style="
@@ -700,30 +702,16 @@ function setupReadyScreen() {
           color:#85899A;
           margin-bottom:12px;
         ">
-          ROUND 1 · DISCOVER
+          YOU ARE DISRUPTING
         </div>
 
-        <img
-          class="ready-guide"
-          src="./assets/Instructional-Guide-Disrupt-Round1.png"
-          alt="Three-step scoop gesture: hold the phone with a finger on the screen, scoop downward, then lift the phone back up without releasing your finger."
-          draggable="false"
-          style="
-            display:block;
-            width:100%;
-            height:auto;
-            border-radius:14px;
-            background:white;
-            margin-bottom:22px;
-          "
-        >
-
-        <p class="ready-duration" style="
-          font-size:12px;
+        <p style="
+          font-size:14px;
+          line-height:1.7;
           color:#74798A;
-          margin:0 0 18px;
+          margin:0 0 20px;
         ">
-          Round 1 is a 30-second discovery round.
+          Next up: Round 1, a short guided tutorial.
         </p>
 
         <button class="ready-button" id="disrupt-ready-button" style="
@@ -1830,8 +1818,17 @@ function resetGame() {
   }
 
   if (readyOverlay) {
-    readyOverlay.style.display =
-      motionSensorsAreEnabled() ? "flex" : "none";
+    // Same as CREATE: always present the nickname step after a reset.
+    // draw() hides it again on its own when sensor permission is
+    // missing, so the two roles behave identically here instead of
+    // DISRUPT silently coming back with no visible nickname field.
+    readyOverlay.style.display = "flex";
+    readyOverlay.scrollTop = 0;
+  }
+
+  // Stale in-game HUD must never sit over the nickname step.
+  if (gameOverlay) {
+    gameOverlay.style.display = "none";
   }
 
   // Back to the nickname step. The name this device already chose stays
@@ -1858,6 +1855,21 @@ function resetGame() {
 
   if (joinStep) joinStep.style.display = "block";
   if (readyStep) readyStep.style.display = "none";
+
+  // The field must always come back editable, with this device's saved
+  // name in it, so a returning player can change it before starting.
+  const resetInput = document.getElementById(
+    "disrupt-nickname"
+  );
+
+  if (resetInput) {
+    resetInput.disabled = false;
+    resetInput.readOnly = false;
+
+    if (!resetInput.value) {
+      resetInput.value = loadNickname();
+    }
+  }
 
   const hint = document.getElementById(
     "disrupt-nickname-hint"
