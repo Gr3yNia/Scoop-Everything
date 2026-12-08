@@ -37,15 +37,22 @@
 
   // Eight luminous colours. A comet's colour is the fastest way for
   // the room to tell two DISRUPT players apart.
+  // Deep night-sky tones instead of the original pastels: dark blue,
+  // dark green, dark purple and their relatives, so a comet reads as
+  // something luminous moving through depth rather than a bright sticker
+  // on the page. Still eight distinct hues, because colour is how the
+  // room tells two DISRUPT players apart — the shades are different in
+  // family (blue / teal / purple / amber / green / coral / steel /
+  // plum) even though every one of them is dark.
   var COMET_COLOURS = [
-    [255, 120, 170], // rose
-    [120, 230, 255], // ice
-    [190, 150, 255], // violet
-    [255, 210, 110], // gold
-    [120, 255, 190], // mint
-    [255, 150, 120], // peach
-    [150, 190, 255], // periwinkle
-    [230, 140, 255]  // magenta
+    [46, 84, 176],   // deep blue
+    [26, 122, 132],  // dark teal
+    [104, 66, 178],  // dark purple
+    [170, 122, 40],  // dark amber
+    [40, 132, 88],   // dark green
+    [164, 76, 62],   // deep coral
+    [40, 110, 160],  // steel blue
+    [146, 52, 126]   // plum
   ];
 
   function hashId(participantId) {

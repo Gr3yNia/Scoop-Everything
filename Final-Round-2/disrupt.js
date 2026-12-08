@@ -147,6 +147,57 @@ function saveNickname(value) {
   }
 }
 
+// ============================================================
+// KEEP THE NICKNAME FIELD TYPEABLE
+// ============================================================
+//
+// p5-phone's lockGestures() cancels touchstart and pointerdown
+// everywhere so the page cannot be pulled, swiped or pinch-zoomed.
+// Cancelling those two events on a text field also cancels the field's
+// focus — which is why a phone ignored a tap on the nickname box and
+// the keyboard never opened, while "Continue" appeared to "unlock" it:
+// Continue does not rely on the tap, it calls focus() itself.
+//
+// This runs at load time, in the capture phase on window. The capture
+// path is window -> document -> ... -> target, so it sees a touch
+// before the gesture lock's handlers do and stops those from ever
+// seeing one that starts on a field. Touches on the game itself are
+// untouched, so lockGestures keeps doing its job.
+["touchstart", "pointerdown"].forEach(function (type) {
+  window.addEventListener(
+    type,
+    function (event) {
+      const target = event.target;
+
+      if (
+        target &&
+        target.nodeType === 1 &&
+        typeof target.closest === "function" &&
+        target.closest("input, textarea, select")
+      ) {
+        event.stopImmediatePropagation();
+      }
+    },
+    true
+  );
+});
+
+// Belt and braces: if anything still manages to cancel the tap, focus
+// the field explicitly when it ends. focus() works even when the
+// default action was prevented — that is how Continue gets away with
+// it today — so the field is editable on the very first tap either way.
+function keepFieldFocusable(input) {
+  if (!input) return;
+
+  input.addEventListener(
+    "touchend",
+    function () {
+      if (document.activeElement !== input) input.focus();
+    },
+    { passive: true }
+  );
+}
+
 let nickname = "";
 let myCometIdentity = null;
 
@@ -787,6 +838,10 @@ function setupReadyScreen() {
   if (nicknameInput && !nicknameInput.value) {
     nicknameInput.value = loadNickname();
   }
+
+  // First tap on the field must open the keyboard, on both roles and
+  // for returning players too — see keepFieldFocusable.
+  keepFieldFocusable(nicknameInput);
 
   // STEP 1 -> STEP 2: validate the name and reveal the role
   // instructions. Nothing is sent yet — typing a nickname on its own

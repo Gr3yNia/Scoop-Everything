@@ -192,6 +192,57 @@ function saveNickname(value) {
   }
 }
 
+// ============================================================
+// KEEP THE NICKNAME FIELD TYPEABLE
+// ============================================================
+//
+// p5-phone's lockGestures() cancels touchstart and pointerdown
+// everywhere so the page cannot be pulled, swiped or pinch-zoomed.
+// Cancelling those two events on a text field also cancels the field's
+// focus — which is why a phone ignored a tap on the nickname box and
+// the keyboard never opened, while "Continue" appeared to "unlock" it:
+// Continue does not rely on the tap, it calls focus() itself.
+//
+// This runs at load time, in the capture phase on window. The capture
+// path is window -> document -> ... -> target, so it sees a touch
+// before the gesture lock's handlers do and stops those from ever
+// seeing one that starts on a field. Touches on the game itself are
+// untouched, so lockGestures keeps doing its job.
+["touchstart", "pointerdown"].forEach(function (type) {
+  window.addEventListener(
+    type,
+    function (event) {
+      const target = event.target;
+
+      if (
+        target &&
+        target.nodeType === 1 &&
+        typeof target.closest === "function" &&
+        target.closest("input, textarea, select")
+      ) {
+        event.stopImmediatePropagation();
+      }
+    },
+    true
+  );
+});
+
+// Belt and braces: if anything still manages to cancel the tap, focus
+// the field explicitly when it ends. focus() works even when the
+// default action was prevented — that is how Continue gets away with
+// it today — so the field is editable on the very first tap either way.
+function keepFieldFocusable(input) {
+  if (!input) return;
+
+  input.addEventListener(
+    "touchend",
+    function () {
+      if (document.activeElement !== input) input.focus();
+    },
+    { passive: true }
+  );
+}
+
 let nickname = "";
 let myIdentity = null;
 
@@ -835,6 +886,10 @@ function setupReadyScreen() {
     nicknameInput.value = loadNickname();
   }
 
+  // First tap on the field must open the keyboard, on both roles and
+  // for returning players too — see keepFieldFocusable.
+  keepFieldFocusable(nicknameInput);
+
   // STEP 1 -> STEP 2: validate the name and reveal the role
   // instructions. Nothing is sent yet — typing a nickname on its own
   // must never mark a player ready.
@@ -1380,6 +1435,15 @@ function beginBriefing(data) {
 
   gamePhase = "briefing";
 
+  // Round 2 opens on a clean board, so the phone drops Round 1's pieces
+  // now — while the briefing is on screen — instead of leaving the
+  // player staring at last round's artworks until game-start arrives.
+  if (currentRound === 2) {
+    kaleidoscopes = [];
+    totalScoops = 0;
+    remotePositions.clear();
+  }
+
   if (readyOverlay) {
     readyOverlay.style.display = "none";
   }
@@ -1482,11 +1546,15 @@ function beginGame(data) {
       ? Date.now() + recovery
       : 0;
 
-  // A fresh session starts empty; Round 2 keeps whatever survived from
-  // Round 1.
-  if (currentRound === 1) {
+  // A fresh session starts empty, and so does Round 2: nothing carries
+  // over from Round 1 any more, so the phone drops its pieces at the
+  // same moment the display clears its board. Without this the player
+  // would keep looking at last round's artworks on their own screen
+  // while the audience sees a clean ring.
+  if (currentRound === 1 || currentRound === 2) {
     kaleidoscopes = [];
     totalScoops = 0;
+    remotePositions.clear();
   }
 
   // Artworks the display has already placed itself — Round 1 carry-over
@@ -2290,6 +2358,14 @@ function tiltResponse(delta) {
   return delta < 0 ? -eased : eased;
 }
 
+// Left/right reads shallower than up/down on a phone held in portrait:
+// the same physical tilt produces a smaller rotationY swing than
+// rotationX, and the rest-noise deadzone eats a larger share of it —
+// which is why guiding sideways always felt harder than guiding up and
+// down. The horizontal axis gets a modest boost so both directions
+// cover the same distance on the shared screen.
+const HORIZONTAL_BOOST = 1.35;
+
 // Reads the tilt once per frame and advances the shared formation
 // offset. Only active in Round 2, where CREATE guides pieces into slots.
 function updateFormationSteering() {
@@ -2323,7 +2399,8 @@ function updateFormationSteering() {
     }
   }
 
-  motionX = tiltResponse(ry - neutralY);
+  motionX =
+    tiltResponse(ry - neutralY) * HORIZONTAL_BOOST;
   motionY = tiltResponse(rx - neutralX);
 
   if (gamePhase !== "playing") return;
@@ -2979,11 +3056,21 @@ function drawAllKaleidoscopes() {
         k.orbitSpeed *
         k.orbitDirection;
 
-    // The shared display owns every artwork's position: Round 1's
-    // composition only exists there, because this phone cannot know the
-    // other players' pieces. The local simulation below is only a
-    // fallback for the moments when those packets stop arriving.
+    // The display broadcasts a position for every artwork, but it is
+    // only authoritative where the display genuinely owns the position:
+    // the Round 1 composition — which this phone cannot reproduce, since
+    // it cannot see the other players' pieces — and any piece already
+    // holding one of the 20 places.
+    //
+    // A free Round 2 piece belongs to THIS phone: it is the piece this
+    // player is steering. Taking the display's copy of it froze the
+    // piece, because the display was echoing back the very position it
+    // had just received from here — formationX/formationY changed, the
+    // echo did not, so nothing could ever move. That loop is what
+    // stopped Round 2 guiding working.
     const remote = remotePositionFor(k, Date.now());
+    const displayOwns =
+      remote && (currentRound === 1 || k.attached);
 
     // In Round 2 a free piece follows the shared formation offset
     // instead of drifting on its own, so a player's pieces travel as one
@@ -2991,13 +3078,13 @@ function drawAllKaleidoscopes() {
     const steered =
       currentRound === 2 && !k.attached;
 
-    const x = remote
+    const x = displayOwns
       ? remote.x * width
       : steered
         ? k.homeX + formationX * width
         : k.homeX + cos(orbitAngle) * k.orbitRadius;
 
-    const y = remote
+    const y = displayOwns
       ? remote.y * height
       : steered
         ? k.homeY + formationY * height

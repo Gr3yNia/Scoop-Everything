@@ -664,6 +664,16 @@ body.round-discover .audio-controls {
   color: #343B4D;
 }
 
+/* One row instead of two while the game runs. Stacking the two scores
+   cost 80px of height at the top of the screen — height the ring needs
+   to be itself. Side by side the scoreboard is a single 36px strip, so
+   the composition gets ~45px back and the artwork on the ring grows
+   with it, with no loss of information. */
+body.playing .scoreboard {
+  flex-direction: row;
+  gap: 8px;
+}
+
 /* ======================================
    AUDIO CONTROLS
 ====================================== */
@@ -1707,64 +1717,37 @@ const GAME = {
 };
 
 // Shared orbital ring used in Round 2: exactly 20 places, and nothing
-// else. The artworks carried out of Round 1 do not take any of them —
-// they live in the inner spiral (see placeCarriedArtworksInSpiral),
-// where they stay visible and are out of reach of DISRUPT.
+// else. Round 1 does not feed it — the round starts on a clean board,
+// so the ring is the whole of Round 2's structure.
 const SLOTS = {
-  count: 20,            // outer places in Round 2 — the only places
-  radius: 0.44,         // ring radius as a fraction of min(w, h)
+  count: 20,            // the 20 places of Round 2 — the only places
+  radius: 0.44,         // nominal ring radius as a fraction of min(w, h).
+                        // The interface band (compositionBand) is what
+                        // really sizes it, so nothing is ever drawn
+                        // behind the scoreboard or the volume controls.
   attachDistance: 0.05, // normalised distance at which a free artwork snaps
 
-  // Independent drift. This replaces the old shared ring rotation: every
-  // place breathes on its own phase instead of marching around with all
-  // the others, so the orbit never reads as a ferris wheel.
-  //
-  // The radial component is what you actually see (±21px at 700px tall)
-  // and it is safe: moving apart along the radius can only ever push two
-  // neighbours further apart. The angular component is deliberately kept
-  // to a hair, because two places drifting towards each other along the
-  // ring is the one motion that could make their bodies touch.
-  driftRadial: 0.030,   // fraction of min(w, h)
-  driftAngle: 0.006     // radians — about 1.8px along the ring
+  // One slow shared turn. Every place and every empty marker marches
+  // around the same circle together, which is what makes the orbit read
+  // as a single ring instead of a scatter of floating points — and it
+  // is the movement the original Final-Version had.
+  ringSpeed: 0.00018    // radians per millisecond, ≈ one turn every 35s
 };
-
-// The inner spiral: up to three concentric layers holding every artwork
-// carried over from Round 1.
-const INNER_LAYERS = 3;
-
-// Old artworks are drawn at 62% of an outer place's radius, so the new
-// Round 2 creations are unmistakably the larger, dominant pieces.
-const INNER_DOMINANCE = 0.62;
-
-// Clearance kept between the outermost inner artwork's edge and the
-// reach of the drifting outer places.
-const INNER_EDGE_GAP = 0.012;
-
-// Radial distance between two inner layers, measured in body-radii.
-// 2.5 leaves an annulus of background half a body wide between the
-// circles — that gap is what makes three layers read as three layers
-// instead of one loose cluster.
-const INNER_LAYER_STEP = 2.5;
-
-// How much further round each layer starts than the one inside it
-// (radians). About 18°: enough for the eye to follow a rotation as it
-// moves outward — a gentle spiral — without the layers looking like
-// spokes thrown out at random.
-const INNER_LAYER_ROTATION = 0.32;
 
 // Nickname size is a straight multiple of the artwork's radius — a
 // label belongs to its piece — but the multiple differs per round,
 // because Round 2's pieces are a fraction of Round 1's:
 //
 //   Round 1  0.13  the approved look: a 105px piece gets ~14px type
-//   Round 2  0.45  a 22px place gets ~10px type — the size those names
-//                  had when a 9px floor held them up, reached
-//                  proportionally instead of by a floor
+//   Round 2  0.35  a 32px place gets ~11px type
 //
-// The outline follows the type at 25% of its size, so a name scales as
-// one piece of type rather than as text inside a fixed frame.
+// 0.35 was measured, not guessed: at 0.45 a six-character name came out
+// 48px wide on a 63px artwork — 76% of the piece, wide enough to read
+// as a slab covering it. 0.35 brings that to ~59% while keeping the name
+// comfortably larger than the 9px floor this morning's build had, and
+// the outline sits at a tenth of the type size (see paintNickname).
 const NICKNAME_SCALE_R1 = 0.13;
-const NICKNAME_SCALE_R2 = 0.45;
+const NICKNAME_SCALE_R2 = 0.35;
 
 function nicknameScale() {
   return currentRound === 2
@@ -1780,27 +1763,32 @@ function nicknameScale() {
 // guarantees no overlap at any ring size.
 const ATTACHED_SCALE = 0.55;
 
-// How much of the gap between neighbouring places an attached artwork
-// may fill.
-//
-// 0.50 would make two adjacent bodies touch exactly on a static ring,
-// but the places drift independently now, and drift is the thing that
-// decides the number. Worst case is both neighbours at the deepest
-// point of their radial breath (inward by driftRadial) at the same
-// moment as their angular jitter pulls them together:
-//
-//   chord_min  = 2 x (0.44 - driftRadial) x sin((2*pi/20 - 2 x driftAngle) / 2)
-//              = 2 x 0.410 x sin(0.15108)
-//              = 0.1234 x min(w,h)
-//   2 x radius = 2 x 0.435 x spacing = 2 x 0.435 x 0.1382 x min(w,h)
-//              = 0.1203 x min(w,h)
-//
-// so at 0.435 two bodies keep at least ~0.003 x min(w,h) — about 2px —
-// of daylight between them at the worst possible moment, and about 12px
-// at a typical one. That is the largest value that is overlap-proof for
-// the whole drift cycle; the soft halo around a piece still reaches
-// 1.15x its radius, which reads as luminosity rather than as contact.
-const ATTACHED_MAX_FRACTION = 0.435;
+// The phone picks a random radius for every scoop it makes, inside
+// these bounds (ART.minRadius / ART.maxRadius in create.js). Mirrored
+// here so the display can turn that size into a place on the ring
+// WITHOUT re-randomising it: the size a player scooped is the size the
+// audience and the record must see, and the same player's pieces are
+// allowed to differ from each other.
+const SCOOP_MIN_RADIUS = 0.12;
+const SCOOP_MAX_RADIUS = 0.23;
+
+// How much of the gap between neighbouring places an artwork may fill.
+// The ring is static (one shared turn, no per-place drift), so two
+// neighbours are always exactly one spacing apart and a single number
+// decides the size. 0.50 would make the bodies touch exactly; 0.48
+// leaves a ~4% hairline of background between them at their largest, so
+// no two artworks ever overlap. The soft halo still reaches 1.15x the
+// radius, so glows bleed into one continuous band of light — glow
+// overlap is fine, body overlap is not.
+const ATTACHED_MAX_FRACTION = 0.48;
+
+// Size variation on the ring. The largest piece is drawn at the full
+// 0.48 share; the smallest scoop is drawn at this share of that, so a
+// ring of twenty shows a real mix of sizes instead of twenty identical
+// discs. 0.85 keeps even the smallest piece larger than the uniform
+// size this build had before variation existed, while the largest is
+// untouched — drop it toward 0.75 for a wider spread.
+const RING_SIZE_SPREAD = 0.85;
 
 // Shared beat clock. The display owns the epoch so every device taps
 // the same pulse; Stage 5's heartbeat and Stage 3+ music hang off it.
@@ -2130,27 +2118,38 @@ function paintNickname(
     ? [0, 0, 0]
     : [255, 255, 255];
 
+  // Everything this touches is put back afterwards. The label is painted
+  // in the middle of the artwork loop, so a leaked lineWidth or font
+  // does not stay here: it hands itself to the next artwork. That is
+  // exactly what happened — one label left lineWidth = 4 behind, and
+  // every artwork after the first drew its strokes at 4px instead of
+  // 1px (+34% ink), which made the whole board look thick and made the
+  // names look like slabs dropped on top of it.
+  ctx.save();
+
   ctx.font =
-    "600 " + fontSize + "px system-ui, sans-serif";
+    "500 " + fontSize + "px system-ui, sans-serif";
 
   ctx.textAlign = "center";
   ctx.textBaseline = baseline;
 
   ctx.lineJoin = "round";
 
-  // Proportional, like the type itself: the outline is always a quarter
-  // of the font size, so a nickname scales as one piece of type instead
-  // of text inside a fixed frame — and small names stay crisp rather
-  // than filling in. The 0.5px guard only stops a zero-width stroke,
-  // which canvas would simply drop.
-  ctx.lineWidth = Math.max(0.5, fontSize * 0.25);
+  // A soft halo, not a plaque. The stroke sits at 16% of the type size
+  // with round joins — the white border the original build had, but
+  // scaled to the name instead of fixed thick: enough to lift dark type
+  // off a busy artwork, far too little to inflate the glyph the way a
+  // quarter-of-the-size outline did.
+  ctx.lineWidth = Math.max(0.5, fontSize * 0.16);
   ctx.strokeStyle =
-    rgba(outline, 0.92 * opacity);
+    rgba(outline, 0.88 * opacity);
   ctx.strokeText(text, x, y);
 
   ctx.fillStyle =
     rgba(fill, 0.98 * opacity);
   ctx.fillText(text, x, y);
+
+  ctx.restore();
 }
 
 let nextArtworkId = 1;
@@ -2187,14 +2186,10 @@ const captureLog = [];
 // Ring state, computed when Round 2 begins.
 let slotCapacity = 0;
 
-// Drawing radius shared by every artwork carried over from Round 1,
-// computed once at the transition when the three inner layers are laid
-// out. Zero outside Round 2.
-let innerArtworkRadius = 0;
-
-// Radii of those layers, kept so the layer guides can be drawn exactly
-// where the pieces are. Empty outside Round 2.
-let innerLayerRadii = [];
+// The ring's shared turn: one angle for all 20 places, advanced while
+// Round 2 runs so places, markers and artworks move together.
+let ringAngle = 0;
+let lastRingAt = 0;
 
 let countdownEndsAt = 0;
 let roundEndsAt = 0;
@@ -2604,16 +2599,14 @@ function ringRadiusPx(w, h) {
   const perPlace =
     (ATTACHED_MAX_FRACTION * Math.PI * 2) / SLOTS.count;
 
-  // The bob counts too: a place at the top of the ring breathes
-  // outwards by driftRadial, so ring radius + bob + artwork radius is
-  // what has to fit inside the band.
-  const bob = shortest * SLOTS.driftRadial;
-
+  // Ring radius + artwork radius has to fit inside the band. Nothing
+  // breathes outwards any more (one shared turn, no per-place drift),
+  // so the ring gets the whole half-band to itself.
   return Math.max(
     40,
     Math.min(
       SLOTS.radius * shortest,
-      (band.half - bob) / (1 + perPlace)
+      band.half / (1 + perPlace)
     )
   );
 }
@@ -2627,12 +2620,12 @@ function slotAngle(index) {
   return -Math.PI / 2 + (index / slotCapacity) * Math.PI * 2;
 }
 
-// Normalised screen position of one of the 20 outer places.
+// Normalised screen position of one of the 20 places.
 //
-// There is no shared ring angle any more: each place drifts on its own
-// phase, breathing slowly in and out of the circle with only a hair of
-// sideways jitter, so the orbit lives and breathes without ever turning
-// as one rigid wheel (no "London Eye").
+// Every place sits at a fixed angle on the same circle, and the whole
+// ring turns together at SLOTS.ringSpeed — places, markers and the
+// artworks holding them all move as one, so an empty spot stays visibly
+// part of the circle it belongs to instead of floating on its own.
 //
 // Both callers (the artwork itself and the empty marker for that place)
 // go through this function, so a marker always sits exactly where a
@@ -2640,28 +2633,12 @@ function slotAngle(index) {
 function slotPosition(index) {
   const w = shared.clientWidth;
   const h = shared.clientHeight;
-  const shortest = Math.min(w, h);
-  const now = performance.now();
 
   // Centred in the band the interface leaves free, at the largest
   // radius that still clears it (see compositionBand / ringRadiusPx).
   const band = compositionBand();
-  const base = ringRadiusPx(w, h);
-
-  const r =
-    base +
-    Math.sin(
-      now * (0.00012 + (index % 5) * 0.000031) + index * 2.3
-    ) *
-      shortest *
-      SLOTS.driftRadial;
-
-  const a =
-    slotAngle(index) +
-    Math.sin(
-      now * (0.00009 + (index % 7) * 0.000027) + index * 1.7
-    ) *
-      SLOTS.driftAngle;
+  const r = ringRadiusPx(w, h);
+  const a = slotAngle(index) + ringAngle;
 
   return {
     x: (w / 2 + Math.cos(a) * r) / w,
@@ -2746,167 +2723,30 @@ function drawEmptySlots(ctx, w, h) {
   ctx.restore();
 }
 
-// The layer guides: hairline circles drawn exactly where the pieces
-// sit, so three rings of three or four artworks read as three layers
-// instead of a scatter, and so the 20 outer places read as one circle
-// even when half of them are still empty. The progressive rotation
-// between the inner circles is what turns the whole thing into a
-// gentle spiral.
-//
-// Deliberately the faintest marks on the screen — a guide, not a
-// container — and never empty-slot markers: these circles are never
-// empty of meaning, the places sit on them.
-function drawLayerGuides(ctx, w, h) {
+// The ring guide: the one circle of Round 2, drawn as a dotted line of
+// small stars rather than a solid track, so it reads like a
+// constellation the empty places hang from instead of a circle drawn
+// onto the screen. Deliberately the faintest mark on the screen — a
+// guide, not a container — and it never stands in for a marker: the
+// empty places keep their own symbol on top of it.
+function drawRingGuide(ctx, w, h) {
+  if (slotCapacity <= 0) return;
+
   const band = compositionBand();
+  const r = ringRadiusPx(w, h);
 
   ctx.save();
-  ctx.strokeStyle = "rgba(52,59,77,0.11)";
-  ctx.lineWidth = 1;
+  ctx.lineCap = "round";
+  ctx.setLineDash([1.5, 11]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(52,59,77,0.20)";
 
-  // The outer ring: one circle through all 20 places.
-  if (slotCapacity > 0) {
-    ctx.beginPath();
-    ctx.arc(
-      w / 2,
-      band.cy,
-      ringRadiusPx(w, h),
-      0,
-      Math.PI * 2
-    );
-    ctx.stroke();
-  }
+  ctx.beginPath();
+  ctx.arc(w / 2, band.cy, r, 0, Math.PI * 2);
+  ctx.stroke();
 
-  // The inner layers: one circle per layer the carried pieces occupy.
-  for (let i = 0; i < innerLayerRadii.length; i++) {
-    ctx.beginPath();
-    ctx.arc(
-      w / 2,
-      band.cy,
-      innerLayerRadii[i],
-      0,
-      Math.PI * 2
-    );
-    ctx.stroke();
-  }
-
+  ctx.setLineDash([]);
   ctx.restore();
-}
-
-// Round 2: move every artwork carried over from Round 1 into the inner
-// layers, and leave the whole outer ring to the new game.
-//
-// The structure:
-//   • the old artworks sit on up to three concentric inner layers,
-//     spaced far enough apart that each layer reads as its own circle
-//     (a step of 2.5 body-radii, so there is a clear annulus of
-//     background between layers), with each layer rotated a little
-//     further round than the one inside it — the gentle spiral;
-//   • layer radii are derived from how many pieces each layer holds
-//     and from the room the band leaves, so every piece keeps a visible
-//     gap to its neighbours;
-//   • they stay visible for the whole round and are protected — DISRUPT
-//     cannot capture them (checkCollisions treats contact with one as a
-//     harmless sparkle, exactly like Round 1);
-//   • they carry no place index, so they never show an empty marker;
-//   • the outer ring holds exactly SLOTS.count = 20 places, and that is
-//     where all Round 2 creation, capture and scoring happens.
-//
-// The layout is computed once, here, and never recomputed: each piece
-// keeps its layer and its angle for the whole round, so nothing ever
-// slides to a new spot. Capacity is fixed too — a capture frees a place
-// without shrinking the ring, and when all 20 are taken a new artwork
-// simply waits until one opens up.
-function placeCarriedArtworksInSpiral() {
-  const carried = sharedArtworks.length;
-
-  slotCapacity = SLOTS.count;
-  innerArtworkRadius = 0;
-  innerLayerRadii = [];
-
-  const now = performance.now();
-
-  if (carried === 0) return;
-
-  const w = shared.clientWidth;
-  const h = shared.clientHeight;
-  const shortest = Math.min(w, h);
-  const band = compositionBand();
-
-  // How large an outer piece will be — the measure the inner layers
-  // have to stay visibly smaller than.
-  const outerSpacing = ringSpacingPx(w, h);
-
-  const outerRadius = Math.min(
-    0.15 * shortest * ATTACHED_SCALE,
-    outerSpacing * ATTACHED_MAX_FRACTION
-  );
-
-  // Room left for the inner layers: the ring radius, minus the outward
-  // reach of the drifting outer places, minus one outer artwork's
-  // radius, minus a gap of background.
-  const clearance =
-    ringRadiusPx(w, h) -
-    shortest * SLOTS.driftRadial -
-    outerRadius -
-    shortest * INNER_EDGE_GAP;
-
-  const layers = Math.min(INNER_LAYERS, carried);
-  const perLayer = Math.ceil(carried / INNER_LAYERS);
-
-  // Fit. The densest layer sets the innermost radius it needs to clear
-  // its own neighbours; each layer above steps a clear 2.5 bodies
-  // further out so the three circles stay separate; and the outermost
-  // piece's own edge has to end inside the clearance. Solving that for
-  // the piece radius gives the largest size all three constraints allow.
-  const fit =
-    clearance /
-    ((perLayer * 1.15) / Math.PI +
-      (layers - 1) * INNER_LAYER_STEP +
-      1);
-
-  innerArtworkRadius = Math.max(
-    8,
-    Math.min(outerRadius * INNER_DOMINANCE, fit)
-  );
-
-  // Three circles, as far apart as the room allows, with the innermost
-  // as far out as it needs to be to hold its own pieces.
-  const outermost = clearance - innerArtworkRadius;
-  const step = INNER_LAYER_STEP * innerArtworkRadius;
-
-  for (let layer = 0; layer < layers; layer++) {
-    const from = Math.floor((layer * carried) / layers);
-    const to = Math.floor(((layer + 1) * carried) / layers);
-    const count = Math.max(1, to - from);
-
-    const R = Math.max(
-      (count * innerArtworkRadius * 1.15) / Math.PI,
-      outermost - (layers - 1 - layer) * step
-    );
-
-    innerLayerRadii[layer] = R;
-
-    // Each layer starts a little further round than the one inside it,
-    // so the eye follows a rotation outward — a spiral rather than a
-    // target. Pieces inside one layer stay evenly spaced on their
-    // circle, which is what keeps the arrangement reading as organised.
-    const offset =
-      -Math.PI / 2 + layer * INNER_LAYER_ROTATION;
-
-    for (let j = 0; j < count; j++) {
-      const k = sharedArtworks[from + j];
-      const a = offset + (j / count) * Math.PI * 2;
-
-      k.x = (w / 2 + Math.cos(a) * R) / w;
-      k.y = (band.cy + Math.sin(a) * R) / h;
-      k.slotIndex = null;
-      k.preExisting = true;
-
-      k.opacityFrom = getOpacity(k, now);
-      k.opacityTo = 1;
-      k.transitionStartedAt = now;
-    }
-  }
 }
 
 // Snap a free artwork into the nearest empty place. The display is the
@@ -2934,7 +2774,12 @@ function attachArtwork(k) {
       seed: k.seed,
       colors: k.colors,
       sections: k.sections,
-      fragments: k.fragments
+      fragments: k.fragments,
+
+      // The size this scoop was made at, so the record keeps it: a
+      // gallery rebuilt after a reconnect must not hand back a piece at
+      // some other size.
+      radius: k.radius
     });
   }
 
@@ -3001,7 +2846,11 @@ function recordCapture(artwork, capturedBy) {
     seed: artwork.seed,
     colors: artwork.colors,
     sections: artwork.sections,
-    fragments: artwork.fragments
+    fragments: artwork.fragments,
+
+    // The size it was scooped at, kept with the capture record for the
+    // same reason the attachment record keeps it.
+    radius: artwork.radius
   };
 
   captureLog.push(record);
@@ -3573,7 +3422,8 @@ function receiveGalleryRequest(data) {
       seed: k.seed,
       colors: k.colors,
       sections: k.sections,
-      fragments: k.fragments
+      fragments: k.fragments,
+      radius: k.radius
     });
   }
 
@@ -3592,7 +3442,8 @@ function receiveGalleryRequest(data) {
       seed: c.seed,
       colors: c.colors,
       sections: c.sections,
-      fragments: c.fragments
+      fragments: c.fragments,
+      radius: c.radius
     });
   }
 
@@ -4682,9 +4533,19 @@ function updateGame(now) {
     return;
   }
 
-  // Round 2 keeps its 20 places alive: every place drifts on its own
-  // phase inside slotPosition, so there is no shared angle to advance.
+  // Round 2 keeps its 20 places alive: one shared turn for the whole
+  // ring, so every place, marker and artwork travels together.
   if (currentRound === 2) {
+    if (lastRingAt) {
+      // Cap the step: if this display was backgrounded for a while it
+      // would otherwise resume by jumping a whole turn in one frame.
+      const step = Math.min(now - lastRingAt, 100);
+
+      ringAngle += SLOTS.ringSpeed * step;
+    }
+
+    lastRingAt = now;
+
     tryAttachments();
     updateScoreboard();
   }
@@ -4717,10 +4578,13 @@ function advanceRound() {
   // background while the briefing is still on screen.
   applyRoundTheme();
 
-  // Round 1's artworks carry into Round 2 as the protected inner
-  // spiral: still visible, never capturable, never scoring. Nothing is
-  // cleared here any more.
-  placeCarriedArtworksInSpiral();
+  // Round 2 starts on a clean board: nothing from Round 1 carries over,
+  // and there is no inner structure to preserve. The 20 places are the
+  // only places and they are empty when the round opens, so the ring
+  // reads as one clear circle waiting to be filled — how the original
+  // Final-Version played.
+  clearRoundArtwork();
+  slotCapacity = SLOTS.count;
 
   showRoundBriefing();
 }
@@ -4810,8 +4674,8 @@ function resetGame() {
   attachmentLog.length = 0;
   captureLog.length = 0;
   slotCapacity = 0;
-  innerArtworkRadius = 0;
-  innerLayerRadii = [];
+  ringAngle = 0;
+  lastRingAt = 0;
   beatEpoch = 0;
 
   updateScoreboard();
@@ -5467,9 +5331,8 @@ function drawOneKaleidoscopeLegacy(
 // Radius of an artwork as a fraction of the short screen edge — the
 // single rule that decides how large a piece looks. Both the display's
 // renderer and the artwork-positions stream use it, so a phone draws
-// exactly the proportions the audience sees: a small piece in the
-// inner spiral stays small there too, instead of being drawn at the
-// phone's own full size.
+// exactly the proportions the audience sees instead of guessing from
+// its own screen.
 function artworkRadiusFraction(k) {
   const w = shared.clientWidth;
   const h = shared.clientHeight;
@@ -5482,22 +5345,28 @@ function artworkRadiusFraction(k) {
       ? ringSpacingPx(w, h) / shortest
       : Infinity;
 
-  // A carried piece keeps the one size its three inner layers were laid
-  // out for, on every screen.
-  if (k.preExisting && innerArtworkRadius > 0) {
-    return innerArtworkRadius / shortest;
-  }
-
-  // Every other piece in Round 2 — whether it holds one of the 20
-  // places or is still waiting for one — grows to the ring's spacing.
-  // That is what makes the new creations the dominant family: a
-  // waiting piece is the same size as the place it is about to take,
-  // instead of ballooning to four times the size of everything around
-  // it. Round 1 has no ring, so its pieces keep their scooped size.
+  // Round 2 keeps every piece's own size. The phone chose a random
+  // radius for this scoop (0.12–0.23 of the short edge) and that stays
+  // with the artwork: the ring is the ceiling, not a replacement. The
+  // largest scoop grows to the spacing it sits in; the smallest is
+  // drawn at RING_SIZE_SPREAD of that, so twenty places show a real mix
+  // of sizes while nothing ever overlaps or covers the ring. Round 1
+  // has no ring, so its pieces keep their scooped size untouched.
   if (slotCapacity > 0) {
+    const spacingLimit =
+      spacingFrac * ATTACHED_MAX_FRACTION;
+
+    const own =
+      (k.radius - SCOOP_MIN_RADIUS) /
+      (SCOOP_MAX_RADIUS - SCOOP_MIN_RADIUS);
+
+    const t = Math.max(0, Math.min(1, own));
+    const share =
+      RING_SIZE_SPREAD + (1 - RING_SIZE_SPREAD) * t;
+
     return Math.min(
-      k.radius * ATTACHED_SCALE,
-      spacingFrac * ATTACHED_MAX_FRACTION
+      share * spacingLimit,
+      k.radius * ATTACHED_SCALE
     );
   }
 
@@ -5881,13 +5750,13 @@ function drawShared(time) {
   }
 
   // Empty places waiting on the shared ring, Round 2 only. Drawn before
-  // the artworks so a claimed place is covered by its artwork. The
-  // layer and ring guides go down first, for the same reason.
+  // the artworks so a claimed place is covered by its artwork. The ring
+  // guide goes down first, for the same reason.
   if (
     currentRound === 2 &&
     slotCapacity > 0
   ) {
-    drawLayerGuides(sctx, w, h);
+    drawRingGuide(sctx, w, h);
     drawEmptySlots(sctx, w, h);
   }
 
