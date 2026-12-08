@@ -163,148 +163,6 @@
   // BODY GEOMETRY HELPERS
   // ============================================================
 
-  function clamp01(v) {
-    return v < 0 ? 0 : v > 1 ? 1 : v;
-  }
-
-  // Walks a list of points with quadratic curves, putting each curve
-  // through the midpoints and using the data points as controls. The
-  // outline is curved at every sample, so no straight segment survives
-  // to read as a wedge, a rectangle or an arrow.
-  function smoothEdge(ctx, pts, startWithMove) {
-    if (!pts.length) return;
-
-    if (startWithMove) {
-      ctx.moveTo(pts[0].x, pts[0].y);
-    } else {
-      ctx.lineTo(pts[0].x, pts[0].y);
-    }
-
-    for (var i = 1; i < pts.length - 1; i++) {
-      var mx = (pts[i].x + pts[i + 1].x) / 2;
-      var my = (pts[i].y + pts[i + 1].y) / 2;
-
-      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
-    }
-
-    var last = pts[pts.length - 1];
-    ctx.lineTo(last.x, last.y);
-  }
-
-  // Closes a soft ribbon around a centre-line of {x, y, w} points,
-  // where w is the half-width at that sample. The two edges are offset
-  // along the local normal, so the shape stays a ribbon even where the
-  // spine bends hard, and it tapers to a point wherever w reaches 0.
-  function traceRibbon(ctx, pts) {
-    if (pts.length < 2) return;
-
-    var top = [];
-    var bottom = [];
-
-    for (var i = 0; i < pts.length; i++) {
-      var a = pts[i > 0 ? i - 1 : 0];
-      var b = pts[i < pts.length - 1 ? i + 1 : pts.length - 1];
-      var dx = b.x - a.x;
-      var dy = b.y - a.y;
-      var len = Math.sqrt(dx * dx + dy * dy);
-
-      if (len < 1e-6) {
-        dx = 1;
-        dy = 0;
-        len = 1;
-      }
-
-      var nx = -dy / len;
-      var ny = dx / len;
-
-      top.push({
-        x: pts[i].x + nx * pts[i].w,
-        y: pts[i].y + ny * pts[i].w
-      });
-      bottom.push({
-        x: pts[i].x - nx * pts[i].w,
-        y: pts[i].y - ny * pts[i].w
-      });
-    }
-
-    smoothEdge(ctx, top, true);
-
-    bottom.reverse();
-    smoothEdge(ctx, bottom, false);
-
-    ctx.closePath();
-  }
-
-  // The tail's centre-line: it sweeps back along -x while two slow
-  // waves travel down it, so the trail whips instead of holding a
-  // fixed pose. Phase comes from the fragment seed, so two comets in
-  // the same room never breathe in lockstep.
-  function tailSpine(coreX, reach, width, s, time, seed, samples) {
-    var pts = [];
-
-    for (var i = 0; i <= samples; i++) {
-      var t = i / samples;
-
-      var bend =
-        0.5 * Math.sin(time * 0.0013 + seed * 0.7 + t * 1.7) +
-        0.25 * Math.sin(time * 0.0023 + seed * 2.3 + t * 4.1);
-
-      // Tapers to a point at the tip, fullest just behind the head,
-      // with a small ripple so the two edges are never mirror-symmetric.
-      var w =
-        width * Math.pow(1 - t, 1.3) *
-        (1 + 0.16 * Math.sin(t * 4.7 + seed * 1.3));
-
-      pts.push({
-        x: coreX - reach * t,
-        y: bend * s * 0.34 * t,
-        w: Math.max(0, w)
-      });
-    }
-
-    return pts;
-  }
-
-  // A wisp: a gradient-filled spindle curling off the head, zero width
-  // at both ends so it grows out of the halo and dissolves into the
-  // dark. Replaces the old stroked filaments, whose uniform-width lines
-  // drew a recognisable V.
-  function traceWisp(ctx, coreX, s, side, reach, time, seed, phase) {
-    var samples = 10;
-    var pts = [];
-
-    var start = { x: coreX + s * 0.18, y: side * s * 0.12 };
-
-    var ctrl = {
-      x: coreX - s * (0.10 + 0.16 * Math.sin(time * 0.0019 + phase)),
-      y: side * s * (1.02 + 0.20 * Math.sin(time * 0.0016 + phase * 1.7))
-    };
-
-    var end = {
-      // reach arrives in pixels already (s * 1.05..); multiplying it
-      // by s again threw a 585px thread out behind a 27px comet.
-      x: coreX - reach * (0.70 + 0.10 * Math.sin(time * 0.0014 + phase)),
-      y: side * s * (0.34 + 0.22 * Math.cos(time * 0.0018 + phase))
-    };
-
-    for (var i = 0; i <= samples; i++) {
-      var t = i / samples;
-      var u = 1 - t;
-
-      var x = u * u * start.x + 2 * u * t * ctrl.x + t * t * end.x;
-      var y = u * u * start.y + 2 * u * t * ctrl.y + t * t * end.y;
-
-      pts.push({
-        x: x,
-        y: y,
-        w: s * 0.12 * Math.pow(Math.sin(Math.PI * t), 0.8)
-      });
-    }
-
-    traceRibbon(ctx, pts);
-    return { start: start, end: end };
-  }
-
   // ============================================================
   // THE BODY
   // ============================================================
@@ -334,6 +192,28 @@
    *                  seed:     per-fragment phase offset
    *               }
    */
+  /**
+   * The comet's luminous body.
+   *
+   * This is the ORIGINAL body from Final-Version — the smooth tapered
+   * tail, the two curling filaments, the offset core — restored because
+   * the rebuilt ribbon version read as sharp and moved too slowly.
+   * Three things are different from the original:
+   *
+   *   1. the internal clocks run ~16% faster, so the tail ripples and
+   *      the filaments curl with the flowing movement of the original
+   *      rather than drifting;
+   *   2. a wider, softer halo (plus one extra low-alpha glow pass) so
+   *      the dark palette sits in a bloom instead of a hard silhouette;
+   *   3. an eye — a white dot with its own glow at the front of the
+   *      head, which gives the creature a direction and a face.
+   *
+   * The colours are the dark palette (COMET_COLOURS above); the shape
+   * and motion come from Final-Version/comet.js.
+   *
+   * The caller has already translated and rotated to the comet's
+   * position and heading, so the tail is drawn along -x.
+   */
   function drawCometBody(ctx, opts) {
     if (!ctx || !opts) return;
 
@@ -342,38 +222,13 @@
     var trail = opts.trail || 0;
     var s = opts.size;
     var time = opts.time || 0;
-    var life = clamp01(opts.life == null ? 1 : opts.life);
-    var predator = clamp01(opts.predator || 0);
+    var life = Math.max(0, Math.min(1, opts.life == null ? 1 : opts.life));
+    var predator = Math.max(0, Math.min(1, opts.predator || 0));
+    var seed = opts.seed || 0;
 
-    // Coerce: a non-numeric seed would poison every sine below with
-    // NaN and the whole creature would silently vanish.
-    var seed = Number(opts.seed);
-    if (!isFinite(seed)) seed = 0;
-
-    if (!(s > 0)) return;
-
-    var pulse = 0.5 + 0.5 * Math.sin(time * 0.004 + seed * 1.7);
-
-    // Organic breathing (C): three out-of-phase rhythms, none of them
-    // locked to the heading, so the body swells, squashes and rolls
-    // like something alive rather than a sprite rotating on a pivot.
-    var breathe =
-      1 +
-      0.05 * Math.sin(time * 0.0027 + seed * 1.3) +
-      0.03 * Math.sin(time * 0.0011 + seed * 3.7);
-
-    var squash =
-      ([1, 1.28, 0.86, 1.1][shape] || 1) *
-      (1 + 0.07 * Math.sin(time * 0.0019 + seed * 2.9));
-
-    var roll =
-      0.050 * Math.sin(time * 0.0013 + seed * 4.1) +
-      0.025 * Math.sin(time * 0.0029 + seed * 0.6);
-
-    // The mass itself drifts inside its halo instead of sitting exactly
-    // on the centre of it.
-    var wobX = Math.sin(time * 0.0023 + seed * 2.1) * s * 0.07;
-    var wobY = Math.cos(time * 0.0017 + seed * 1.1) * s * 0.09;
+    // A little faster than the original (0.004 / 0.006 / 0.005) — the
+    // movement is restored, then nudged up so it reads as flowing.
+    var pulse = 0.5 + 0.5 * Math.sin(time * 0.0046 + seed * 1.7);
 
     // Each player keeps their own tail character (3 variants) and
     // their own silhouette (4 variants), so comets stay individually
@@ -381,110 +236,83 @@
     var tailReach =
       s * (1.9 + trail * 0.65) * (1 + predator * 0.7);
 
-    var coreX = -s * (0.10 + shape * 0.035);
+    var squash = [1, 1.28, 0.86, 1.1][shape] || 1;
 
-    ctx.save();
-    ctx.rotate(roll);
+    var coreX = -s * (0.10 + shape * 0.035);
 
     // 1. Outer halo — an ellipse stretched along the heading rather
     //    than a concentric circle, so the form has direction and
-    //    weight. Its centre wobbles with the body's breathing.
+    //    weight. Wider and softer than the original so the dark palette
+    //    glows instead of cutting a hard shape out of the background.
     ctx.save();
     ctx.scale(squash, 1 / squash);
 
-    var haloR =
-      s * (2.5 + pulse * 0.25 + predator * 0.9) * breathe;
-    var haloX = -s * 0.35 + wobX;
+    var haloR = s * (2.8 + pulse * 0.3 + predator * 0.9);
     var halo = ctx.createRadialGradient(
-      haloX, wobY, 0,
-      haloX, wobY, haloR
+      -s * 0.35, 0, 0,
+      -s * 0.35, 0, haloR
     );
-    halo.addColorStop(0, rgba(colour, (0.30 + predator * 0.16) * life));
-    halo.addColorStop(0.35, rgba(colour, (0.13 + predator * 0.07) * life));
+    halo.addColorStop(0, rgba(colour, (0.34 + predator * 0.16) * life));
+    halo.addColorStop(0.35, rgba(colour, (0.16 + predator * 0.07) * life));
     halo.addColorStop(1, rgba(colour, 0));
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(haloX, wobY, haloR, 0, TAU);
+    ctx.arc(-s * 0.35, 0, haloR, 0, TAU);
     ctx.fill();
+
+    // One extra, much wider and fainter pass: the soft bloom that makes
+    // the body melt into the background instead of ending at an edge.
+    var bloomR = s * (4.6 + pulse * 0.4 + predator * 0.8);
+    var bloom = ctx.createRadialGradient(
+      -s * 0.35, 0, 0,
+      -s * 0.35, 0, bloomR
+    );
+    bloom.addColorStop(0, rgba(colour, (0.13 + predator * 0.06) * life));
+    bloom.addColorStop(0.45, rgba(colour, (0.06 + predator * 0.03) * life));
+    bloom.addColorStop(1, rgba(colour, 0));
+    ctx.fillStyle = bloom;
+    ctx.beginPath();
+    ctx.arc(-s * 0.35, 0, bloomR, 0, TAU);
+    ctx.fill();
+
     ctx.restore();
 
-    // 2. Tail (A) — three nested tapered ribbons instead of one filled
-    //    quadrilateral: the widest is faint and reaches furthest, the
-    //    innermost is the narrowest and brightest. Layering them at
-    //    falling widths feathers the edge, so the trail fades outward
-    //    instead of ending along a hard line, and each layer rides the
-    //    wave at a different length so the silhouette is never one
-    //    clean wedge.
-    var tailLayers = [
-      { reach: 1.00, width: 1.00, alpha: 0.15 },
-      { reach: 0.84, width: 0.68, alpha: 0.20 },
-      { reach: 0.66, width: 0.40, alpha: 0.26 }
-    ];
+    // 2. Tail — a tapered ribbon of light behind the comet, rippling
+    //    gently so it never looks rigid. (Original shape; the ripple is
+    //    ~17% quicker than the original's 0.006.)
+    var tailGrad = ctx.createLinearGradient(
+      coreX, 0, coreX - tailReach, 0
+    );
+    tailGrad.addColorStop(0, rgba(colour, 0.42 * life));
+    tailGrad.addColorStop(0.45, rgba(colour, 0.16 * life));
+    tailGrad.addColorStop(1, rgba(colour, 0));
 
-    var baseWidth = s * 0.42 * breathe;
+    ctx.fillStyle = tailGrad;
+    ctx.beginPath();
+    ctx.moveTo(coreX, -s * 0.40);
+    ctx.quadraticCurveTo(
+      coreX - tailReach * 0.55,
+      -s * (0.20 + 0.10 * Math.sin(time * 0.007 + seed)),
+      coreX - tailReach,
+      -s * 0.03
+    );
+    ctx.lineTo(coreX - tailReach, s * 0.03);
+    ctx.quadraticCurveTo(
+      coreX - tailReach * 0.55,
+      s * (0.20 + 0.10 * Math.cos(time * 0.007 + seed)),
+      coreX,
+      s * 0.40
+    );
+    ctx.closePath();
+    ctx.fill();
 
-    for (var L = 0; L < tailLayers.length; L++) {
-      var layer = tailLayers[L];
-      var reach = tailReach * layer.reach;
-      var alpha =
-        layer.alpha * life * (1 + predator * 0.6);
-
-      var grad = ctx.createLinearGradient(
-        coreX, 0, coreX - reach, 0
-      );
-      grad.addColorStop(0, rgba(colour, alpha));
-      grad.addColorStop(0.35, rgba(colour, alpha * 0.55));
-      grad.addColorStop(1, rgba(colour, 0));
-
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      traceRibbon(
-        ctx,
-        tailSpine(
-          coreX, reach, baseWidth * layer.width,
-          s, time, seed, 16
-        )
-      );
-      ctx.fill();
-    }
-
-    // 3. Wisps (B) — soft gradient tendrils curling around the head,
-    //    replacing the old uniform-width strokes. Their control points
-    //    swing slowly, so they feel like fins working rather than
-    //    fixed decoration.
-    var wisps = 2 + (shape % 2);
-
-    for (var w = 0; w < wisps; w++) {
-      var side = w % 2 === 0 ? -1 : 1;
-      var phase = w * 2.1 + seed * 1.7;
-      var reachW = s * (1.05 + shape * 0.10);
-
-      ctx.beginPath();
-      var ends = traceWisp(
-        ctx, coreX, s, side, reachW, time, seed, phase
-      );
-
-      var wAlpha = (0.24 + predator * 0.16) * life;
-      var wGrad = ctx.createLinearGradient(
-        ends.start.x, ends.start.y, ends.end.x, ends.end.y
-      );
-      wGrad.addColorStop(0, rgba(colour, wAlpha));
-      wGrad.addColorStop(0.5, rgba(colour, wAlpha * 0.45));
-      wGrad.addColorStop(1, rgba(colour, 0));
-
-      ctx.fillStyle = wGrad;
-      ctx.fill();
-    }
-
-    // 4. Inner body — layered translucency, brightest just ahead of
+    // 3. Inner body — layered translucency, brightest just ahead of
     //    the centre so the comet has a "head" and a soft trailing
-    //    mass. It breathes on its own clock.
-    var bodyR = s * (0.86 + pulse * 0.06 + predator * 0.22) * breathe;
-    var bodyX = coreX + wobX * 0.5;
-    var bodyY = wobY * 0.5;
+    //    mass. Smooth, exactly as the original drew it.
+    var bodyR = s * (0.86 + pulse * 0.06 + predator * 0.22);
     var body = ctx.createRadialGradient(
-      bodyX + s * 0.12, bodyY, 0,
-      bodyX, bodyY, bodyR
+      coreX + s * 0.12, 0, 0,
+      coreX, 0, bodyR
     );
     body.addColorStop(0, rgba([255, 255, 255], 0.50 * life));
     body.addColorStop(0.22, rgba(colour, 0.46 * life));
@@ -493,39 +321,77 @@
     ctx.fillStyle = body;
     ctx.beginPath();
     ctx.ellipse(
-      bodyX, bodyY,
+      coreX, 0,
       bodyR * squash, bodyR / squash,
       0, 0, TAU
     );
     ctx.fill();
 
+    // 4. Filaments — two soft luminous strands curling off the head,
+    //    a touch quicker than the original (0.005 / 0.0045).
+    ctx.strokeStyle = rgba(colour, (0.26 + predator * 0.18) * life);
+    ctx.lineWidth = Math.max(0.6, s * 0.075);
+    ctx.lineCap = "round";
+
+    for (var strand = 0; strand < 2; strand++) {
+      var side = strand === 0 ? -1 : 1;
+      var reach = s * (1.15 + shape * 0.12);
+
+      ctx.beginPath();
+      ctx.moveTo(coreX + s * 0.1, side * s * 0.16);
+      ctx.quadraticCurveTo(
+        coreX - reach * 0.45,
+        side * s * (0.72 + 0.16 * Math.sin(time * 0.0058 + strand * 2.1)),
+        coreX - reach,
+        side * s * (0.34 + 0.20 * Math.cos(time * 0.0052 + strand))
+      );
+      ctx.stroke();
+    }
+
     // 5. Core — a small, intense heart. Deliberately offset so the
     //    comet never resolves into a plain concentric circle.
     var coreR = s * (0.34 + predator * 0.10);
     var core = ctx.createRadialGradient(
-      coreX + s * 0.05 + wobX, wobY, 0,
-      coreX + wobX, wobY, coreR
+      coreX + s * 0.05, 0, 0,
+      coreX, 0, coreR
     );
     core.addColorStop(0, rgba([255, 255, 255], 0.92 * life));
     core.addColorStop(0.3, rgba(colour, 0.72 * life));
     core.addColorStop(1, rgba(colour, 0));
     ctx.fillStyle = core;
     ctx.beginPath();
-    ctx.arc(coreX + wobX, wobY, coreR, 0, TAU);
+    ctx.arc(coreX, 0, coreR, 0, TAU);
     ctx.fill();
 
-    // 6. Drifting motes — a handful of particles orbiting the body,
+    // 6. Eye — a white dot at the front of the head, in its own soft
+    //    glow, pulsing gently. It is what makes the comet read as a
+    //    creature looking where it is going rather than a shape.
+    var eyeX = coreX + s * 0.30;
+    var eyeR = s * 0.34;
+    var eyeBeat = 0.88 + 0.12 * Math.sin(time * 0.006 + seed * 2.4);
+
+    var eye = ctx.createRadialGradient(eyeX, 0, 0, eyeX, 0, eyeR);
+    eye.addColorStop(0, rgba([255, 255, 255], 0.97 * life * eyeBeat));
+    eye.addColorStop(0.30, rgba([255, 255, 255], 0.62 * life * eyeBeat));
+    eye.addColorStop(0.60, rgba([255, 255, 255], 0.18 * life));
+    eye.addColorStop(1, rgba([255, 255, 255], 0));
+    ctx.fillStyle = eye;
+    ctx.beginPath();
+    ctx.arc(eyeX, 0, eyeR, 0, TAU);
+    ctx.fill();
+
+    // 7. Drifting motes — a handful of particles orbiting the body,
     //    each on its own phase, so the comet seems to shed light.
     var motes = 4 + shape;
 
     for (var m = 0; m < motes; m++) {
       var moteSeed = m * 2.399 + seed * 0.61;
       var orbit =
-        s * (0.9 + (m % 3) * 0.34) * breathe +
+        s * (0.9 + (m % 3) * 0.34) +
         Math.sin(time * 0.0022 + moteSeed) * s * 0.22;
       var spin = time * (0.0006 + (m % 4) * 0.00016) + moteSeed;
-      var mx = coreX + wobX + Math.cos(spin) * orbit * squash;
-      var my = wobY + Math.sin(spin) * orbit / squash;
+      var mx = coreX + Math.cos(spin) * orbit * squash;
+      var my = Math.sin(spin) * orbit / squash;
       var mr = s * (0.10 + (m % 3) * 0.045);
       var fade =
         0.20 + 0.30 * (0.5 + 0.5 * Math.sin(time * 0.004 + moteSeed * 3));
@@ -540,14 +406,14 @@
       ctx.fill();
     }
 
-    // 7. Approach corona — Round 2 only. A ring of light that swells
+    // 8. Approach corona — Round 2 only. A ring of light that swells
     //    as the comet closes on a target: the visual promise of the
     //    capture that is about to happen.
     if (predator > 0.02) {
-      var ringR = s * (1.5 + predator * 1.3) * breathe;
+      var ringR = s * (1.5 + predator * 1.3);
       var ring = ctx.createRadialGradient(
-        coreX + wobX, wobY + ringR * 0.72, ringR * 0.42,
-        coreX + wobX, wobY, ringR
+        coreX, ringR * 0.72, ringR * 0.42,
+        coreX, 0, ringR
       );
       ring.addColorStop(0, rgba(colour, 0));
       ring.addColorStop(0.72, rgba(colour, 0.16 * predator * life));
@@ -555,11 +421,9 @@
 
       ctx.fillStyle = ring;
       ctx.beginPath();
-      ctx.arc(coreX + wobX, wobY, ringR, 0, TAU);
+      ctx.arc(coreX, 0, ringR, 0, TAU);
       ctx.fill();
     }
-
-    ctx.restore();
   }
 
   global.COMET_COLOURS = COMET_COLOURS;

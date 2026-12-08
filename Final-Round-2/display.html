@@ -666,12 +666,33 @@ body.round-discover .audio-controls {
 
 /* One row instead of two while the game runs. Stacking the two scores
    cost 80px of height at the top of the screen — height the ring needs
-   to be itself. Side by side the scoreboard is a single 36px strip, so
-   the composition gets ~45px back and the artwork on the ring grows
-   with it, with no loss of information. */
+   to be itself. Side by side, with a tight line-height so the pill is
+   one line tall, the scoreboard is a ~37px strip: the composition gets
+   ~45px back and the ring grows with it, with no loss of information. */
 body.playing .scoreboard {
   flex-direction: row;
   gap: 8px;
+}
+
+body.playing .score-line {
+  line-height: 1.25;
+
+  /* The pill was wrapping to two lines — a 229px box for ~232px of
+     letter-spaced text — which made the scoreboard 56px tall and stole
+     exactly the height the ring needs. One line, always. */
+  white-space: nowrap;
+}
+
+/* While the game runs the volume controls move to the top-right, in a
+   column under Restart / End Demo / Reset Session and just below the
+   scoreboard row. The bottom of the screen then belongs entirely to the
+   ring — that, plus the one-line scoreboard above, is what buys the
+   ~20% larger orbit. Nothing overlaps: the ring's reach at that corner
+   is ~330px from its centre while the controls sit 350px away. */
+body.playing .audio-controls {
+  bottom: auto;
+  top: 150px;
+  right: 30px;
 }
 
 /* ======================================
@@ -1755,12 +1776,11 @@ function nicknameScale() {
     : NICKNAME_SCALE_R1;
 }
 
-// How much of its scooped radius an attached artwork keeps on the ring.
-// Stage 5.4: 1.0 overlapped neighbouring places and hid the empty
-// markers, so attached pieces are drawn noticeably smaller. This is a
-// visual scale only — collision keeps using k.radius. On top of it the
-// radius is clamped by ATTACHED_MAX_FRACTION, which is what actually
-// guarantees no overlap at any ring size.
+// Ceiling on how much of its scooped radius an artwork may keep, used
+// only as a safety net: in Round 2 the ring's spacing decides the size
+// (RING_SIZE_TARGET ± RING_SIZE_SPREAD) and that is always the smaller
+// number, so this never binds. Collision keeps using k.radius either
+// way — it is a visual scale only.
 const ATTACHED_SCALE = 0.55;
 
 // The phone picks a random radius for every scoop it makes, inside
@@ -1772,23 +1792,20 @@ const ATTACHED_SCALE = 0.55;
 const SCOOP_MIN_RADIUS = 0.12;
 const SCOOP_MAX_RADIUS = 0.23;
 
-// How much of the gap between neighbouring places an artwork may fill.
-// The ring is static (one shared turn, no per-place drift), so two
-// neighbours are always exactly one spacing apart and a single number
-// decides the size. 0.50 would make the bodies touch exactly; 0.48
-// leaves a ~4% hairline of background between them at their largest, so
-// no two artworks ever overlap. The soft halo still reaches 1.15x the
-// radius, so glows bleed into one continuous band of light — glow
-// overlap is fine, body overlap is not.
-const ATTACHED_MAX_FRACTION = 0.48;
-
-// Size variation on the ring. The largest piece is drawn at the full
-// 0.48 share; the smallest scoop is drawn at this share of that, so a
-// ring of twenty shows a real mix of sizes instead of twenty identical
-// discs. 0.85 keeps even the smallest piece larger than the uniform
-// size this build had before variation existed, while the largest is
-// untouched — drop it toward 0.75 for a wider spread.
-const RING_SIZE_SPREAD = 0.85;
+// Artwork size on the ring, as a share of the distance between two
+// neighbouring places. Every scoop lands at TARGET ± SPREAD — that is
+// 75% to 125% of the target, chosen from the size the phone picked for
+// that scoop — so the ring shows a real mix of sizes instead of twenty
+// identical discs, while the largest stays exactly half a spacing and
+// therefore never overlaps its neighbour.
+//
+// The ceiling, TARGET × (1 + SPREAD) = 0.50, is the number the ring
+// itself is laid out for, so the biggest artwork fits its place to the
+// pixel. Below that: 0.30 of a spacing, still clearly an artwork.
+const RING_SIZE_TARGET = 0.40;
+const RING_SIZE_SPREAD = 0.25;
+const RING_SIZE_MAX =
+  RING_SIZE_TARGET * (1 + RING_SIZE_SPREAD);
 
 // Shared beat clock. The display owns the epoch so every device taps
 // the same pulse; Stage 5's heartbeat and Stage 3+ music hang off it.
@@ -2512,7 +2529,11 @@ function compositionBand() {
     return bandCache.band;
   }
 
-  const GAP = 12;
+  // Breathing room between the ring and the interface — kept tight
+  // because every pixel here is a pixel of ring: the scoreboard above
+  // and the volume controls (moved to the top-right while playing)
+  // below are what set the diameter.
+  const GAP = 6;
   let top = 0;
   let bottom = h;
 
@@ -2584,6 +2605,15 @@ function compositionBand() {
   band.cy = (band.top + band.bottom) / 2;
   band.half = (band.bottom - band.top) / 2;
 
+  // The volume controls are recorded wherever they currently sit: they
+  // move to the top-right while the game runs, and ringRadiusPx uses
+  // this rectangle to keep the ring's reach off them on any viewport.
+  const au = measure(".audio-controls");
+  band.audio =
+    au && au.height > 0 && au.width > 0
+      ? { l: au.left, t: au.top, r: au.right, b: au.bottom }
+      : null;
+
   bandCache = { at: now, w, h, cls, band };
   return band;
 }
@@ -2597,18 +2627,42 @@ function ringRadiusPx(w, h) {
   const band = compositionBand();
   const shortest = Math.min(w, h);
   const perPlace =
-    (ATTACHED_MAX_FRACTION * Math.PI * 2) / SLOTS.count;
+    (RING_SIZE_MAX * Math.PI * 2) / SLOTS.count;
 
   // Ring radius + artwork radius has to fit inside the band. Nothing
   // breathes outwards any more (one shared turn, no per-place drift),
   // so the ring gets the whole half-band to itself.
-  return Math.max(
+  let radius = Math.max(
     40,
     Math.min(
       SLOTS.radius * shortest,
       band.half / (1 + perPlace)
     )
   );
+
+  // …and it must never touch the volume controls either, wherever they
+  // happen to sit: shrink until the ring's outermost reach clears their
+  // box by construction rather than by luck on this viewport.
+  if (band.audio) {
+    const reach = radius * (1 + perPlace);
+    const dx = Math.max(
+      band.audio.l - w / 2,
+      w / 2 - band.audio.r,
+      0
+    );
+    const dy = Math.max(
+      band.audio.t - band.cy,
+      band.cy - band.audio.b,
+      0
+    );
+    const d = Math.hypot(dx, dy);
+
+    if (d > 0 && d < reach) {
+      radius = Math.max(40, d / (1 + perPlace));
+    }
+  }
+
+  return radius;
 }
 
 function ringSpacingPx(w, h) {
@@ -5347,25 +5401,25 @@ function artworkRadiusFraction(k) {
 
   // Round 2 keeps every piece's own size. The phone chose a random
   // radius for this scoop (0.12–0.23 of the short edge) and that stays
-  // with the artwork: the ring is the ceiling, not a replacement. The
-  // largest scoop grows to the spacing it sits in; the smallest is
-  // drawn at RING_SIZE_SPREAD of that, so twenty places show a real mix
-  // of sizes while nothing ever overlaps or covers the ring. Round 1
-  // has no ring, so its pieces keep their scooped size untouched.
+  // with the artwork: the ring only sets the scale. Each piece lands at
+  // RING_SIZE_TARGET ± RING_SIZE_SPREAD of the spacing it sits in —
+  // 75%–125% of the target — so twenty places show a real mix of sizes
+  // instead of identical discs, and the largest is exactly half a
+  // spacing, which is the most two bodies can be without touching.
+  // Round 1 has no ring, so its pieces keep their scooped size intact.
   if (slotCapacity > 0) {
-    const spacingLimit =
-      spacingFrac * ATTACHED_MAX_FRACTION;
-
     const own =
       (k.radius - SCOOP_MIN_RADIUS) /
       (SCOOP_MAX_RADIUS - SCOOP_MIN_RADIUS);
 
     const t = Math.max(0, Math.min(1, own));
+
+    // 0.75 .. 1.25 of the target, driven by this scoop's own size
     const share =
-      RING_SIZE_SPREAD + (1 - RING_SIZE_SPREAD) * t;
+      1 - RING_SIZE_SPREAD + 2 * RING_SIZE_SPREAD * t;
 
     return Math.min(
-      share * spacingLimit,
+      RING_SIZE_TARGET * share * spacingFrac,
       k.radius * ATTACHED_SCALE
     );
   }
