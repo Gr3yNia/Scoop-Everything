@@ -1,0 +1,6622 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1.0"
+>
+
+<title>Scoop Everything — Shared Display</title>
+
+<script src="https://cdn.jsdelivr.net/npm/p5@2.2.3/lib/p5.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/p5.js-compatibility@0.2.0/src/preload.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/p5-phone@1.15.2/dist/p5-phone.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+<style>
+:root {
+  --ink: #343B4D;
+  --muted: #777E90;
+  --line: rgba(52,59,77,.15);
+  --paper: #E9EAF0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family:
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+
+  color: var(--ink);
+  background: var(--paper);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.screen {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+
+  background:
+    radial-gradient(
+      ellipse at 72% 46%,
+      rgba(225,195,204,.45),
+      transparent 48%
+    ),
+    radial-gradient(
+      ellipse at 20% 85%,
+      rgba(183,196,222,.35),
+      transparent 55%
+    ),
+    linear-gradient(
+      135deg,
+      #F5F6F9,
+      #DFE2EB
+    );
+}
+
+/* ROUND 1 VEIL
+   A gradient cannot transition to a flat colour, so the pure black
+   background fades in over the existing one instead. It sits at
+   z-index 0 — above the background, below every positioned layer —
+   so artworks, HUD text and overlays all stay visible on top. */
+.screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+
+  z-index: 0;
+
+  background: #000000;
+  opacity: 0;
+
+  transition: opacity .9s ease;
+
+  pointer-events: none;
+}
+
+body.round-discover .screen::before {
+  opacity: 1;
+}
+
+/* Keep the countdown legible while the screen is black. */
+body.round-discover .countdown-overlay {
+  background: rgba(0, 0, 0, .78);
+}
+
+body.round-discover .countdown-number {
+  color: #FFFFFF;
+}
+
+body.round-discover .countdown-caption {
+  color: #6FE9FF;
+}
+
+/* ======================================
+   LANDING PAGE
+====================================== */
+
+.welcome {
+  position: absolute;
+  inset: 0;
+
+  display: flex;
+  align-items: center;
+
+  padding: 7%;
+
+  z-index: 5;
+
+  transition:
+    opacity .8s ease,
+    transform .8s ease,
+    visibility .8s;
+}
+
+.intro {
+  width: 46%;
+  position: relative;
+  z-index: 2;
+
+  /* Holds the space the eyebrow used to occupy in the flow, so moving
+     it to the top-left does not shift anything below it. */
+  padding-top: 42px;
+}
+
+/* Pinned to the top-left of the screen so it lines up with the QR
+   heading. It is no longer part of .intro's flow — .intro's padding-top
+   below keeps the title, details and button exactly where they were. */
+.eyebrow {
+  position: absolute;
+  top: 32px;
+  left: 5%;
+  z-index: 10;
+
+  font-size: 11px;
+  letter-spacing: .32em;
+  color: #737A8C;
+  margin: 0;
+}
+
+h1 {
+  font-size:
+    clamp(58px,7.5vw,128px);
+
+  font-weight: 200;
+  letter-spacing: -.065em;
+  line-height: .95;
+  margin: 0;
+}
+
+.details {
+  display: flex;
+  gap: 42px;
+  margin-top: 42px;
+}
+
+.detail {
+  padding-left: 16px;
+  border-left:
+    1px solid var(--line);
+}
+
+.detail strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 7px;
+}
+
+.detail span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.start {
+  margin-top: 42px;
+  padding: 19px 34px;
+
+  border: none;
+  border-radius: 100px;
+
+  color: white;
+  background: var(--ink);
+
+  font-size: 13px;
+
+  transition:
+    transform .25s ease,
+    background .25s ease;
+}
+
+.start:hover {
+  transform: translateY(-3px);
+  background: #596174;
+}
+
+.start span {
+  margin-left: 28px;
+  font-size: 18px;
+}
+
+.start:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.start:disabled:hover {
+  transform: none;
+}
+
+#preview {
+  position: absolute;
+
+  width: min(65vw,900px);
+  height: min(65vw,900px);
+
+  right: -34%;
+  bottom: -48%;
+
+  pointer-events: none;
+  opacity: .95;
+}
+
+/* ======================================
+   QR CODES
+====================================== */
+
+/* One absolutely-positioned column holds the heading, the QR codes and
+   the instruction guide. Everything inside stacks in normal flow, so
+   the guide can never cover the codes or their labels at any size. */
+.lobby-panel {
+  position: absolute;
+
+  top: 32px;
+  right: 5%;
+
+  width: 48%;
+
+  z-index: 8;
+
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+
+  gap: 24px;
+}
+
+.qr-layer {
+  position: static;
+
+  width: 100%;
+
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+
+  gap:
+    clamp(28px,5vw,90px);
+}
+
+.qr-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  gap: 8px;
+  width: 155px;
+
+  text-align: center;
+}
+
+.qr-frame {
+  padding: 13px;
+
+  background: #FFFFFF;
+  border-radius: 10px;
+
+  box-shadow:
+    0 8px 35px
+    rgba(52,59,77,.09);
+}
+
+.qr-code {
+  width: 118px;
+  height: 118px;
+}
+
+.qr-code img,
+.qr-code canvas {
+  display: block;
+
+  width: 118px !important;
+  height: 118px !important;
+}
+
+.qr-player strong {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .06em;
+}
+
+.qr-player span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.qr-heading {
+  position: static;
+
+  width: 100%;
+
+  text-align: center;
+
+  color: #737A8C;
+
+  font-size: 11px;
+  letter-spacing: .13em;
+  line-height: 1.5;
+}
+
+/* ======================================
+   ONE SHARED SCOOP GUIDE — LOBBY
+====================================== */
+
+.instructions {
+  position: static;
+
+  width: 100%;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  gap: 8px;
+}
+
+.scoop-guide {
+  width: 100%;
+  max-width: 720px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.75);
+  border-radius: 15px;
+  background: rgba(255,255,255,.55);
+  box-shadow: 0 8px 35px rgba(52,59,77,.04);
+}
+
+.scoop-guide img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.lobby-status {
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+  color: #74798A;
+  min-height: 16px;
+}
+
+.footer {
+  position: absolute;
+
+  bottom: 26px;
+  left: 5%;
+
+  font-size: 10px;
+  letter-spacing: .16em;
+
+  color: #959AAA;
+  z-index: 10;
+}
+
+/* ======================================
+   EXHIBITION
+====================================== */
+
+.exhibition {
+  position: absolute;
+  inset: 0;
+
+  opacity: 0;
+  visibility: hidden;
+
+  transition:
+    opacity 1s ease,
+    visibility 1s;
+}
+
+#sharedCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.exhibition-label {
+  position: absolute;
+
+  top: 36px;
+  left: 5%;
+
+  color: #73798A;
+
+  font-size: 11px;
+  letter-spacing: .22em;
+
+  pointer-events: none;
+}
+
+.status {
+  position: absolute;
+
+  top: 65px;
+  left: 5%;
+
+  color: #818696;
+  font-size: 12px;
+
+  pointer-events: none;
+}
+
+.game-timer {
+  position: absolute;
+
+  top: 34px;
+  left: 50%;
+
+  transform: translateX(-50%);
+
+  font-size: 38px;
+  font-weight: 200;
+
+  letter-spacing: -.04em;
+
+  color: var(--ink);
+
+  pointer-events: none;
+}
+
+.recovery-message {
+  position: absolute;
+
+  top: 50%;
+  left: 50%;
+
+  transform:
+    translate(-50%,-50%);
+
+  text-align: center;
+
+  display: none;
+  pointer-events: none;
+
+  z-index: 30;
+}
+
+.recovery-number {
+  font-size:
+    clamp(80px,13vw,180px);
+
+  font-weight: 200;
+  line-height: 1;
+
+  color: #B77C78;
+}
+
+.recovery-text {
+  margin-top: 15px;
+
+  font-size: 15px;
+  color: #74798A;
+}
+
+.recovery-subtext {
+  margin-top: 8px;
+
+  font-size: 12px;
+  color: #858B9B;
+}
+
+.reset {
+  position: absolute;
+
+  right: 30px;
+  bottom: 25px;
+
+  padding: 11px 20px;
+
+  border:
+    1px solid var(--line);
+
+  border-radius: 100px;
+
+  background:
+    rgba(255,255,255,.5);
+
+  color: var(--ink);
+  font-size: 11px;
+
+  opacity: .35;
+
+  transition: opacity .3s;
+}
+
+/* .audio-controls already owns the bottom-right corner; during play
+   Reset Session moves under the presentation controls top-right
+   instead of sitting half-hidden behind the volume slider. */
+body.playing .reset {
+  right: 30px;
+  bottom: auto;
+  top: 76px;
+}
+
+.reset:hover,
+.reset:focus-visible {
+  opacity: 1;
+}
+
+/* ======================================
+   PRESENTATION CONTROLS
+====================================== */
+
+.demo-controls {
+  position: absolute;
+
+  top: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+
+  z-index: 35;
+
+  display: flex;
+  gap: 10px;
+}
+
+/* During play the round timer owns the top-centre slot (both were
+   anchored to the same point, so 00:30 struck through Restart / End
+   Demo). The presentation controls step aside to the top-right. */
+body.playing .demo-controls {
+  left: auto;
+  right: 30px;
+  transform: none;
+}
+
+/* Round 1 parks the tutorial card across the bottom band, where the
+   volume controls sit as well. They step out for those 45 seconds and
+   return for Round 2, when nothing else occupies that corner. */
+body.round-discover .audio-controls {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.demo-btn {
+  padding: 9px 18px;
+
+  border: 1px solid var(--line);
+  border-radius: 100px;
+
+  background: rgba(255,255,255,.55);
+  color: var(--ink);
+
+  font-size: 11px;
+  letter-spacing: .06em;
+
+  opacity: .45;
+  transition: opacity .25s ease;
+}
+
+.demo-btn:hover,
+.demo-btn:focus-visible {
+  opacity: 1;
+}
+
+.demo-ended {
+  position: absolute;
+  inset: 0;
+
+  z-index: 70;
+
+  display: none;
+  align-items: center;
+  justify-content: center;
+
+  flex-direction: column;
+
+  background: rgba(233,234,240,.97);
+  text-align: center;
+}
+
+.demo-ended-eyebrow {
+  font-size: 11px;
+  letter-spacing: .3em;
+
+  color: #74798A;
+
+  margin-bottom: 16px;
+}
+
+.demo-ended h2 {
+  font-size: clamp(38px,6vw,86px);
+  font-weight: 200;
+  letter-spacing: -.04em;
+
+  margin: 0 0 34px;
+}
+
+/* ======================================
+   ROUND 2 SCOREBOARD
+====================================== */
+
+/* Dark ink on a pale plate so both counters stay legible when the
+   display is projected onto a large light-coloured screen. */
+.scoreboard {
+  position: absolute;
+
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+
+  z-index: 12;
+
+  display: none;
+  flex-direction: column;
+  align-items: center;
+
+  gap: 8px;
+}
+
+.score-line {
+  font-size: 15px;
+  letter-spacing: .12em;
+
+  color: #343B4D;
+  background: rgba(255,255,255,.78);
+  border: 1px solid rgba(52,59,77,.16);
+
+  border-radius: 100px;
+  padding: 8px 20px;
+}
+
+.score-line b {
+  font-weight: 600;
+  color: #343B4D;
+}
+
+/* ======================================
+   AUDIO CONTROLS
+====================================== */
+
+.audio-controls {
+  position: absolute;
+
+  /* Bottom-right: the top of the screen already carries the lobby
+     heading, the scoreboard and the demo controls. */
+  bottom: 30px;
+  right: 5%;
+
+  z-index: 35;
+
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.audio-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  font-size: 10px;
+  letter-spacing: .18em;
+  color: #858B9B;
+}
+
+.audio-volume input[type="range"] {
+  width: 100px;
+
+  accent-color: #343B4D;
+  cursor: pointer;
+}
+
+/* ======================================
+   COUNTDOWN
+====================================== */
+
+.countdown-overlay {
+  position: absolute;
+  inset: 0;
+
+  z-index: 40;
+
+  display: none;
+  align-items: center;
+  justify-content: center;
+
+  flex-direction: column;
+
+  background:
+    rgba(233,234,240,.75);
+
+  backdrop-filter: blur(4px);
+}
+
+.countdown-number {
+  font-size:
+    clamp(120px,20vw,270px);
+
+  font-weight: 200;
+  line-height: 1;
+}
+
+.countdown-caption {
+  margin-top: 18px;
+
+  font-size: 13px;
+  letter-spacing: .15em;
+
+  color: #74798A;
+}
+
+/* ======================================
+   ROUND BRIEFING (BETWEEN ROUNDS)
+====================================== */
+
+.briefing-overlay {
+  position: absolute;
+  inset: 0;
+
+  z-index: 45;
+
+  display: none;
+  align-items: center;
+  justify-content: center;
+
+  flex-direction: column;
+
+  padding: 30px;
+  text-align: center;
+
+  background:
+    rgba(233,234,240,.94);
+
+  backdrop-filter: blur(8px);
+}
+
+.briefing-eyebrow {
+  font-size: 11px;
+  letter-spacing: .3em;
+
+  color: #74798A;
+
+  margin-bottom: 16px;
+}
+
+.briefing-title {
+  font-size:
+    clamp(34px,5vw,72px);
+
+  font-weight: 200;
+  letter-spacing: -.03em;
+
+  margin: 0 0 34px;
+}
+
+.briefing-roles {
+  max-width: 640px;
+}
+
+.briefing-role {
+  margin-bottom: 22px;
+}
+
+.briefing-role:last-child {
+  margin-bottom: 0;
+}
+
+.briefing-role strong {
+  display: block;
+
+  font-size: 12px;
+  letter-spacing: .18em;
+
+  margin-bottom: 8px;
+}
+
+.briefing-role p {
+  font-size: 13px;
+  line-height: 1.7;
+
+  color: #73798A;
+
+  margin: 0;
+}
+
+/* ======================================
+   WINNER SCREEN
+====================================== */
+
+.end-overlay {
+  position: absolute;
+  inset: 0;
+
+  z-index: 60;
+
+  display: none;
+
+  align-items: center;
+  justify-content: center;
+
+  padding: 30px;
+
+  background:
+    rgba(233,234,240,.94);
+
+  backdrop-filter: blur(12px);
+
+  text-align: center;
+}
+
+.end-content {
+  max-width: 650px;
+}
+
+.end-eyebrow {
+  font-size: 11px;
+  letter-spacing: .25em;
+
+  color: #858B9B;
+  margin-bottom: 35px;
+}
+
+.end-symbol {
+  font-size: 62px;
+  color: #B7A8C8;
+
+  margin-bottom: 25px;
+}
+
+.end-title {
+  font-size:
+    clamp(44px,6vw,90px);
+
+  font-weight: 200;
+  letter-spacing: -.055em;
+
+  line-height: 1.05;
+}
+
+.end-subtitle {
+  margin-top: 25px;
+
+  font-size: 16px;
+  line-height: 1.7;
+
+  color: #74798A;
+}
+
+.play-again {
+  margin-top: 42px;
+
+  padding: 16px 35px;
+
+  border: none;
+  border-radius: 100px;
+
+  background: var(--ink);
+  color: white;
+
+  font-size: 13px;
+}
+
+/* ======================================
+   STATES
+====================================== */
+
+body.playing .welcome,
+body.playing .eyebrow,
+body.playing .footer,
+body.playing #preview,
+body.playing .lobby-panel {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body.playing .welcome {
+  transform:
+    translateY(-20px);
+}
+
+body.playing .exhibition {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ======================================
+   RESPONSIVE
+====================================== */
+
+@media (max-width: 1000px) {
+  .intro {
+    width: 45%;
+  }
+
+  h1 {
+    font-size:
+      clamp(52px,7vw,90px);
+  }
+
+  .instructions {
+    bottom: 55px;
+  }
+
+}
+
+@media (max-width: 750px) {
+  html,
+  body {
+    overflow: auto;
+  }
+
+  .screen {
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
+
+    padding-bottom: 25px;
+  }
+
+  .welcome {
+    position: relative;
+    inset: auto;
+
+    display: block;
+
+    padding:
+      75px 8% 20px;
+  }
+
+  .intro {
+    width: 100%;
+  }
+
+  h1 {
+    font-size: 58px;
+  }
+
+  .details {
+    gap: 20px;
+    margin-top: 30px;
+  }
+
+  .start {
+    margin-top: 25px;
+  }
+
+  #preview {
+    width: 100vw;
+    height: 100vw;
+
+    right: -38%;
+    bottom: auto;
+    top: 120px;
+
+    opacity: .3;
+  }
+
+  .lobby-panel {
+    position: relative;
+
+    top: auto;
+    right: auto;
+
+    width: 100%;
+
+    margin-top: 75px;
+
+    gap: 24px;
+  }
+
+  .qr-layer {
+    position: relative;
+
+    top: auto;
+    right: auto;
+
+    transform: none;
+
+    width: 100%;
+
+    gap: 28px;
+  }
+
+  .qr-player {
+    width: 125px;
+  }
+
+  .qr-heading {
+    font-size: 9px;
+  }
+
+  .instructions {
+    position: relative;
+
+    right: auto;
+    bottom: auto;
+
+    width: 90%;
+
+    margin:
+      6px auto 45px;
+  }
+
+  .footer {
+    bottom: 15px;
+  }
+
+  body.playing .screen {
+    height: 100dvh;
+    min-height: 100dvh;
+
+    overflow: hidden;
+  }
+
+  .exhibition {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration:
+      0s !important;
+  }
+}
+
+/* WIDER QR CODE SPACING */
+
+.qr-layer {
+  justify-content: space-between;
+  gap: 24px;
+}
+
+@media (max-width: 750px) {
+  .qr-layer {
+    padding: 0 8%;
+    justify-content: space-between;
+    gap: 20px;
+  }
+}
+
+/* ======================================
+   ROUND 1 — TUTORIAL OVERLAY
+   Bottom band so it never covers the
+   living universe; pointer-events none so
+   scooping is unaffected.
+====================================== */
+
+.tutorial-overlay {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 40;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity .7s ease;
+}
+
+.tutorial-overlay.is-visible { opacity: 1; }
+
+.tutorial-card {
+  background: rgba(14, 16, 23, .66);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 18px;
+  padding: 10px 18px 12px;
+  color: #EDEFF4;
+  font-family: system-ui, sans-serif;
+  text-align: center;
+  max-width: min(92vw, 540px);
+}
+
+.tutorial-title {
+  font-size: 10px;
+  letter-spacing: .22em;
+  color: #9AA3B5;
+  margin-bottom: 6px;
+}
+
+.tutorial-line {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #E7EAF1;
+  margin: 2px 0;
+}
+
+.tutorial-who {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: #8FD7FF;
+  margin-right: 8px;
+}
+
+.tutorial-step { display: none; }
+.tutorial-step.is-active { display: block; }
+
+/* Animated phone: finger lands, phone tips, finger lifts. */
+.demo-stage {
+  position: relative;
+  width: 168px;
+  height: 74px;
+  margin: 0 auto 4px;
+}
+
+.demo-phone {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 70px; height: 42px;
+  margin: -21px 0 0 -35px;
+  border: 2px solid #C9CFDD;
+  border-radius: 9px;
+  background: rgba(255,255,255,.05);
+  transform-origin: 50% 130%;
+  animation: scoopTilt 3.4s ease-in-out infinite;
+}
+
+.demo-phone::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(143,215,255,.34), rgba(143,215,255,.04));
+}
+
+.demo-finger {
+  position: absolute;
+  left: 50%; top: 24px;
+  width: 17px; height: 17px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: #F6D9A8;
+  box-shadow: 0 0 14px rgba(246, 217, 168, .85);
+  opacity: 0;
+  animation: scoopFinger 3.4s ease-in-out infinite;
+}
+
+@keyframes scoopTilt {
+  0%, 12%  { transform: rotate(0deg) translateY(0); }
+  38%, 58% { transform: rotate(-34deg) translateY(11px); }
+  80%,100% { transform: rotate(0deg) translateY(0); }
+}
+
+@keyframes scoopFinger {
+  0%, 10%   { opacity: 0; transform: translateY(0) scale(1); }
+  18%       { opacity: 1; }
+  38%, 58%  { opacity: 1; transform: translateY(15px) scale(1); }
+  74%       { opacity: 1; transform: translateY(3px) scale(1); }
+  88%, 100% { opacity: 0; transform: translateY(0) scale(.55); }
+}
+
+/* Step 2: tilt with directional arrows. */
+.tilt-stage {
+  position: relative;
+  width: 168px;
+  height: 56px;
+  margin: 0 auto 4px;
+}
+
+.tilt-phone {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 60px; height: 36px;
+  margin: -18px 0 0 -30px;
+  border: 2px solid #C9CFDD;
+  border-radius: 7px;
+  background: rgba(255,255,255,.05);
+  animation: tiltSway 2.8s ease-in-out infinite;
+}
+
+.tilt-phone::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(143,215,255,.30), rgba(143,215,255,.04));
+}
+
+.arrow {
+  position: absolute;
+  top: 50%;
+  margin-top: -15px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #8FD7FF;
+  opacity: .2;
+}
+
+.arrow.left  { left: 14px;  animation: arrowLeft  2.8s ease-in-out infinite; }
+.arrow.right { right: 14px; animation: arrowRight 2.8s ease-in-out infinite; }
+
+@keyframes tiltSway {
+  0%, 100% { transform: rotate(-15deg); }
+  50%      { transform: rotate(15deg); }
+}
+
+@keyframes arrowLeft {
+  0%, 100% { opacity: .18; transform: translateX(0); }
+  50%      { opacity: .95; transform: translateX(-7px); }
+}
+
+@keyframes arrowRight {
+  0%, 100% { opacity: .18; transform: translateX(0); }
+  50%      { opacity: .95; transform: translateX(7px); }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="screen">
+
+  <!-- LANDING PAGE -->
+
+  <div class="eyebrow">
+    COLLECTIVE GENERATIVE ART
+  </div>
+
+  <section class="welcome">
+
+    <div class="intro">
+
+      <h1>
+        Scoop<br>
+        Everything
+      </h1>
+
+      <div class="details">
+
+        <div class="detail">
+          <strong>2+ Participants</strong>
+          <span>Mobile interaction</span>
+        </div>
+
+        <div class="detail">
+          <strong>Shared Display</strong>
+          <span>Real-time generative art</span>
+        </div>
+
+      </div>
+
+      <button
+        class="start"
+        id="startButton"
+        disabled
+      >
+        Start Game
+        <span>↗</span>
+      </button>
+
+    </div>
+
+  </section>
+
+  <canvas id="preview"></canvas>
+
+  <!-- QR CODES + INSTRUCTION GUIDE
+       One column in normal flow: heading, codes, guide, status.
+       Nothing can overlap anything else at any screen size. -->
+
+  <div class="lobby-panel">
+
+    <div class="qr-heading">
+      CHOOSE HOW YOU WANT TO PLAY
+      WITH THE ARTWORK
+    </div>
+
+    <div class="qr-layer">
+
+      <div class="qr-player">
+
+        <div class="qr-frame">
+          <div
+            class="qr-code"
+            id="qrCreate"
+          ></div>
+        </div>
+
+        <strong>CREATE</strong>
+        <span>Scoop to build</span>
+
+      </div>
+
+      <div class="qr-player">
+
+        <div class="qr-frame">
+          <div
+            class="qr-code"
+            id="qrDisrupt"
+          ></div>
+        </div>
+
+        <strong>DISRUPT</strong>
+        <span>Steer to capture</span>
+
+      </div>
+
+    </div>
+
+    <div class="instructions">
+      <div class="scoop-guide">
+        <img
+          src="./assets/Instructional-Guide-1.png"
+          alt="Three-step scoop gesture: hold the phone horizontally with a finger on the screen, scoop downward, then lift the phone back up without releasing your finger."
+          draggable="false"
+        >
+      </div>
+
+      <div class="lobby-status" id="lobbyStatus">
+        Scan a QR code to join.
+      </div>
+    </div>
+
+  </div>
+
+  <!-- PRESENTATION CONTROLS -->
+
+  <div class="demo-controls">
+    <button class="demo-btn" id="restartButton">
+      Restart
+    </button>
+    <button class="demo-btn" id="endDemoButton">
+      End Demo
+    </button>
+  </div>
+
+  <!-- AUDIO CONTROLS -->
+
+  <div class="audio-controls">
+    <label class="audio-volume" for="volumeSlider">
+      VOLUME
+      <input
+        type="range"
+        id="volumeSlider"
+        min="0"
+        max="300"
+        value="200"
+        step="10"
+      >
+    </label>
+
+    <button class="demo-btn" id="testSoundButton">
+      Test Sound
+    </button>
+  </div>
+
+  <div class="demo-ended" id="demoEnded">
+    <div>
+      <div class="demo-ended-eyebrow">
+        DEMO COMPLETE
+      </div>
+
+      <h2>Thank you</h2>
+
+      <button class="demo-btn" id="demoEndedClose">
+        Return to start
+      </button>
+    </div>
+  </div>
+
+  <!-- LIVE EXHIBITION -->
+
+  <section class="exhibition">
+
+    <canvas id="sharedCanvas"></canvas>
+
+    <div class="exhibition-label">
+      SCOOP EVERYTHING / LIVE CANVAS
+    </div>
+
+    <div
+      class="status"
+      id="connectionStatus"
+    >
+      Waiting for connection
+    </div>
+
+    <div
+      class="game-timer"
+      id="gameTimer"
+    >
+      00:30
+    </div>
+
+    <!-- ROUND 2 SCOREBOARD -->
+
+    <div class="scoreboard" id="scoreboard">
+      <div class="score-line">
+        CREATE GUIDED <b id="createScoreValue">0</b> / 20
+      </div>
+      <div class="score-line">
+        DISRUPT CAPTURED <b id="disruptScoreValue">0</b> / 20
+      </div>
+    </div>
+
+    <!-- RECOVERY COUNTDOWN -->
+
+    <div
+      class="recovery-message"
+      id="recoveryMessage"
+    >
+
+      <div
+        class="recovery-number"
+        id="recoveryNumber"
+      >
+        5
+      </div>
+
+      <div class="recovery-text">
+        No artworks remain!
+      </div>
+
+      <div class="recovery-subtext">
+        CREATE has 5 seconds
+        to make another.
+      </div>
+
+    </div>
+
+    <button
+      class="reset"
+      id="resetButton"
+    >
+      Reset Session
+    </button>
+
+  </section>
+
+  <!-- ROUND BRIEFING (ROUND 1 -> ROUND 2) -->
+
+  <div
+    class="briefing-overlay"
+    id="briefingOverlay"
+  >
+
+    <div class="briefing-eyebrow">
+      ROUND 1 IS COMPLETE
+    </div>
+
+    <div
+      class="briefing-title"
+      id="briefingTitle"
+    >
+      ROUND 2 · COMPETE
+    </div>
+
+    <div class="briefing-roles">
+
+      <div class="briefing-role">
+        <strong>CREATE</strong>
+        <p>
+          Scoop to create new artworks and
+          guide them into the orbit. If all
+          artworks disappear, you have
+          5 seconds to create another.
+        </p>
+      </div>
+
+      <div class="briefing-role">
+        <strong>DISRUPT</strong>
+        <p>
+          Release a comet and steer it into
+          an artwork to capture it. Each
+          comet lasts 10 seconds.
+        </p>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- ROUND 1 TUTORIAL (step 1 scoop, step 2 guide) -->
+
+  <div class="tutorial-overlay" id="tutorialOverlay">
+    <div class="tutorial-card">
+
+      <div class="tutorial-step is-active" id="tutorialStep1">
+        <div class="tutorial-title">STEP 1 · SCOOP</div>
+
+        <div class="demo-stage">
+          <div class="demo-phone"></div>
+          <div class="demo-finger"></div>
+        </div>
+
+        <p class="tutorial-line">
+          Hold, scoop down, then lift — keep your
+          finger on the screen.
+        </p>
+      </div>
+
+      <div class="tutorial-step" id="tutorialStep2">
+        <div class="tutorial-title">STEP 2 · GUIDE</div>
+
+        <div class="tilt-stage">
+          <span class="arrow left">‹</span>
+          <div class="tilt-phone"></div>
+          <span class="arrow right">›</span>
+        </div>
+
+        <p class="tutorial-line">
+          <strong>Well done!</strong>
+        </p>
+        <p class="tutorial-line">
+          <span class="tutorial-who">CREATE</span>
+          Now tilt your phone to guide your artworks.
+        </p>
+        <p class="tutorial-line">
+          <span class="tutorial-who">DISRUPT</span>
+          Now tilt your phone to guide your comets.
+        </p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MAIN COUNTDOWN -->
+
+  <div
+    class="countdown-overlay"
+    id="countdownOverlay"
+  >
+
+    <div
+      class="countdown-number"
+      id="countdownNumber"
+    >
+      3
+    </div>
+
+    <div
+      class="countdown-caption"
+      id="countdownCaption"
+    >
+      GET READY
+    </div>
+
+  </div>
+
+  <!-- WINNER SCREEN -->
+
+  <div
+    class="end-overlay"
+    id="endOverlay"
+  >
+
+    <div class="end-content">
+
+      <div class="end-eyebrow">
+        ROUND COMPLETE
+      </div>
+
+      <div
+        class="end-symbol"
+        id="endSymbol"
+      >
+        ✦
+      </div>
+
+      <div
+        class="end-title"
+        id="endTitle"
+      >
+        Creation Prevails
+      </div>
+
+      <div
+        class="end-subtitle"
+        id="endSubtitle"
+      >
+        Creation is vulnerable,
+        but creativity is continuous.
+      </div>
+
+      <button
+        class="play-again"
+        id="playAgainButton"
+      >
+        Play Again
+      </button>
+
+    </div>
+
+  </div>
+
+  <div class="footer">
+    SCOOP EVERYTHING /
+    COLLECTIVE EXPERIENCE
+  </div>
+
+</div>
+
+<script src="comet.js"></script>
+<script src="artwork.js"></script>
+<script>
+/*
+  SCOOP EVERYTHING — DISPLAY
+
+  This display is the authority for:
+  - Player readiness
+  - Countdown
+  - Round timer
+  - Artwork collisions
+  - Artwork removal
+  - CREATE recovery countdown
+  - Winner selection
+  - Replay
+
+  Required CREATE events:
+    player-ready
+    scoop
+
+  Required DISRUPT events:
+    player-ready
+    disrupt
+
+  Display broadcasts:
+    game-countdown
+    game-start
+    game-state
+    artwork-erased
+    fragment-hit
+    game-over
+    game-reset
+*/
+
+// ========================================
+// NETWORK
+// ========================================
+
+const SHARE_HOST =
+  "https://p5-phone-share.npuckett.workers.dev";
+
+const SHARE_ROOM =
+  "scoop-everything-round2";
+
+const SHARE_APP =
+  "scoop-everything";
+
+const CREATE_URL =
+  "https://gr3ynia.github.io/Scoop-Everything/Final-Round-2/create.html";
+
+const DISRUPT_URL =
+  "https://gr3ynia.github.io/Scoop-Everything/Final-Round-2/disrupt.html";
+
+// ========================================
+// GAME SETTINGS
+// ========================================
+
+const GAME = {
+  roundMs: 30000,
+  recoveryMs: 5000,
+  countdownMs: 3000,
+
+  // Shown between Round 1 and Round 2, before the countdown starts.
+  briefingMs: 5000,
+
+  stateSendMs: 250,
+
+  spawnProtectionMs: 1000,
+
+  maxArtworks: 24,
+
+  soundVolume: 0.04,
+
+  // Round 2 is decided by the score, not a clock: first team to reach
+  // this many unique events wins (E3: first to cross it wins).
+  winTarget: 20
+};
+
+// Shared orbital ring used in Round 2: exactly 20 places, and nothing
+// else. The artworks carried out of Round 1 do not take any of them —
+// they live in the inner spiral (see placeCarriedArtworksInSpiral),
+// where they stay visible and are out of reach of DISRUPT.
+const SLOTS = {
+  count: 20,            // outer places in Round 2 — the only places
+  radius: 0.44,         // ring radius as a fraction of min(w, h)
+  attachDistance: 0.05, // normalised distance at which a free artwork snaps
+
+  // Independent drift. This replaces the old shared ring rotation: every
+  // place breathes on its own phase instead of marching around with all
+  // the others, so the orbit never reads as a ferris wheel.
+  //
+  // The radial component is what you actually see (±21px at 700px tall)
+  // and it is safe: moving apart along the radius can only ever push two
+  // neighbours further apart. The angular component is deliberately kept
+  // to a hair, because two places drifting towards each other along the
+  // ring is the one motion that could make their bodies touch.
+  driftRadial: 0.030,   // fraction of min(w, h)
+  driftAngle: 0.006     // radians — about 1.8px along the ring
+};
+
+// The inner spiral: up to three concentric layers holding every artwork
+// carried over from Round 1.
+const INNER_LAYERS = 3;
+
+// Old artworks are drawn at 62% of an outer place's radius, so the new
+// Round 2 creations are unmistakably the larger, dominant pieces.
+const INNER_DOMINANCE = 0.62;
+
+// Clearance kept between the outermost inner artwork's edge and the
+// reach of the drifting outer places.
+const INNER_EDGE_GAP = 0.012;
+
+// Radial distance between two inner layers, measured in body-radii.
+// 2.5 leaves an annulus of background half a body wide between the
+// circles — that gap is what makes three layers read as three layers
+// instead of one loose cluster.
+const INNER_LAYER_STEP = 2.5;
+
+// How much further round each layer starts than the one inside it
+// (radians). About 18°: enough for the eye to follow a rotation as it
+// moves outward — a gentle spiral — without the layers looking like
+// spokes thrown out at random.
+const INNER_LAYER_ROTATION = 0.32;
+
+// Nickname size is a straight multiple of the artwork's radius — a
+// label belongs to its piece — but the multiple differs per round,
+// because Round 2's pieces are a fraction of Round 1's:
+//
+//   Round 1  0.13  the approved look: a 105px piece gets ~14px type
+//   Round 2  0.45  a 22px place gets ~10px type — the size those names
+//                  had when a 9px floor held them up, reached
+//                  proportionally instead of by a floor
+//
+// The outline follows the type at 25% of its size, so a name scales as
+// one piece of type rather than as text inside a fixed frame.
+const NICKNAME_SCALE_R1 = 0.13;
+const NICKNAME_SCALE_R2 = 0.45;
+
+function nicknameScale() {
+  return currentRound === 2
+    ? NICKNAME_SCALE_R2
+    : NICKNAME_SCALE_R1;
+}
+
+// How much of its scooped radius an attached artwork keeps on the ring.
+// Stage 5.4: 1.0 overlapped neighbouring places and hid the empty
+// markers, so attached pieces are drawn noticeably smaller. This is a
+// visual scale only — collision keeps using k.radius. On top of it the
+// radius is clamped by ATTACHED_MAX_FRACTION, which is what actually
+// guarantees no overlap at any ring size.
+const ATTACHED_SCALE = 0.55;
+
+// How much of the gap between neighbouring places an attached artwork
+// may fill.
+//
+// 0.50 would make two adjacent bodies touch exactly on a static ring,
+// but the places drift independently now, and drift is the thing that
+// decides the number. Worst case is both neighbours at the deepest
+// point of their radial breath (inward by driftRadial) at the same
+// moment as their angular jitter pulls them together:
+//
+//   chord_min  = 2 x (0.44 - driftRadial) x sin((2*pi/20 - 2 x driftAngle) / 2)
+//              = 2 x 0.410 x sin(0.15108)
+//              = 0.1234 x min(w,h)
+//   2 x radius = 2 x 0.435 x spacing = 2 x 0.435 x 0.1382 x min(w,h)
+//              = 0.1203 x min(w,h)
+//
+// so at 0.435 two bodies keep at least ~0.003 x min(w,h) — about 2px —
+// of daylight between them at the worst possible moment, and about 12px
+// at a typical one. That is the largest value that is overlap-proof for
+// the whole drift cycle; the soft halo around a piece still reaches
+// 1.15x its radius, which reads as luminosity rather than as contact.
+const ATTACHED_MAX_FRACTION = 0.435;
+
+// Shared beat clock. The display owns the epoch so every device taps
+// the same pulse; Stage 5's heartbeat and Stage 3+ music hang off it.
+const BEAT_BPM = 72;
+let beatEpoch = 0;
+
+// ========================================
+// ROUNDS
+// ========================================
+
+// One setting block drives both rounds. Every rule that differs between
+// them lives here; the round logic itself stays in the single existing
+// game flow rather than being copied per round.
+const ROUNDS = {
+  1: {
+    label: "ROUND 1 — TUTORIAL",
+    roundMs: 45000,
+    practice: true
+  },
+  2: {
+    label: "ROUND 2 · COMPETE",
+    roundMs: 30000,
+    practice: false
+  }
+};
+
+// ============================================================
+// PLAYER IDENTITY AND NICKNAME
+// ============================================================
+// The phone derives its own look from its device id; the display runs
+// the same functions so both sides agree without syncing a style. Keep
+// these byte-identical to the copies in create.js and disrupt.js.
+
+const PLAYER_COLOURS = [
+  [ 64, 224, 255], // cyan
+  [  0, 214, 190], // turquoise
+  [154, 240,  88], // lime
+  [196, 180, 255], // lavender
+  [255, 196,  92], // gold
+  [255, 128, 170], // coral
+  [140, 190, 255], // sky
+  [230, 140, 255]  // orchid
+];
+
+// COMET_COLOURS and cometIdentityFor come from comet.js, so the
+// display and the DISRUPT phone always agree on who is who.
+
+function hashId(participantId) {
+  let h = 2166136261;
+  const s = String(participantId || "");
+
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+
+  return h >>> 0;
+}
+
+function identityFor(participantId) {
+  const h = hashId(participantId);
+
+  return {
+    colourIndex: h % PLAYER_COLOURS.length,
+    colour: PLAYER_COLOURS[h % PLAYER_COLOURS.length],
+    sections: 5 + ((h >>> 8) % 4),
+    style: (h >>> 16) % 3,
+    // One of four approved families, chosen from high hash bits so it
+    // never tracks the colour choice. Players may share a family — the
+    // palette and nickname are what keep them apart.
+    family: familyForIndex((h >>> 11) ^ (h >>> 19))
+  };
+}
+
+// Stage 5.2: there is no artwork cap any more. The shared universe
+// only loses a piece when DISRUPT captures it or the game resets, so a
+// CREATE player's work is never silently rotated out from under them.
+// FADE_LAYERS / OLDEST_OPACITY are the visual depth stack behind the
+// newest pieces. Stage 5.3 raised the floor from 0.06 to 0.68: a piece
+// may sit a little behind the front of the composition, but it must
+// stay clearly readable from the projector. This is the artwork's
+// overall visibility only — the translucent shapes inside each family
+// are untouched, so their soft internal layering is preserved.
+const FADE_LAYERS = 10;
+const OLDEST_OPACITY = 0.68;
+
+// Round 1 is a tutorial: each CREATE player may have up to this many
+// artworks at once. An 11th retires that player's OWN oldest piece and
+// nobody else's. Round 2 does not use this limit — it has the
+// three-unattached rule instead, and the pieces carried over from
+// Round 1 are already settled in the inner spiral, so they never count
+// against it either.
+const TUTORIAL_LIMIT = 10;
+
+// ========================================
+// QR CODES
+// ========================================
+
+function createQR(elementId, url) {
+  const target =
+    document.getElementById(
+      elementId
+    );
+
+  if (
+    typeof QRCode === "undefined"
+  ) {
+    target.textContent =
+      "QR unavailable";
+
+    return;
+  }
+
+  new QRCode(target, {
+    text: url,
+    width: 118,
+    height: 118,
+
+    colorDark: "#343B4D",
+    colorLight: "#FFFFFF",
+
+    correctLevel:
+      QRCode.CorrectLevel.M
+  });
+}
+
+createQR(
+  "qrCreate",
+  CREATE_URL
+);
+
+createQR(
+  "qrDisrupt",
+  DISRUPT_URL
+);
+
+// ========================================
+// DOM REFERENCES
+// ========================================
+
+const preview =
+  document.getElementById(
+    "preview"
+  );
+
+const pctx =
+  preview.getContext("2d");
+
+const shared =
+  document.getElementById(
+    "sharedCanvas"
+  );
+
+const sctx =
+  shared.getContext("2d");
+
+const statusElement =
+  document.getElementById(
+    "connectionStatus"
+  );
+
+const lobbyStatus =
+  document.getElementById(
+    "lobbyStatus"
+  );
+
+const startButton =
+  document.getElementById(
+    "startButton"
+  );
+
+const timerElement =
+  document.getElementById(
+    "gameTimer"
+  );
+
+const recoveryMessage =
+  document.getElementById(
+    "recoveryMessage"
+  );
+
+const recoveryNumber =
+  document.getElementById(
+    "recoveryNumber"
+  );
+
+const countdownOverlay =
+  document.getElementById(
+    "countdownOverlay"
+  );
+
+const tutorialOverlay =
+  document.getElementById(
+    "tutorialOverlay"
+  );
+
+const tutorialStep1 =
+  document.getElementById(
+    "tutorialStep1"
+  );
+
+const tutorialStep2 =
+  document.getElementById(
+    "tutorialStep2"
+  );
+
+const countdownNumber =
+  document.getElementById(
+    "countdownNumber"
+  );
+
+const countdownCaption =
+  document.getElementById(
+    "countdownCaption"
+  );
+
+const briefingOverlay =
+  document.getElementById(
+    "briefingOverlay"
+  );
+
+const briefingTitle =
+  document.getElementById(
+    "briefingTitle"
+  );
+
+const demoEnded =
+  document.getElementById(
+    "demoEnded"
+  );
+
+const scoreboard =
+  document.getElementById(
+    "scoreboard"
+  );
+
+const createScoreValue =
+  document.getElementById(
+    "createScoreValue"
+  );
+
+const disruptScoreValue =
+  document.getElementById(
+    "disruptScoreValue"
+  );
+
+const endOverlay =
+  document.getElementById(
+    "endOverlay"
+  );
+
+const endTitle =
+  document.getElementById(
+    "endTitle"
+  );
+
+const endSubtitle =
+  document.getElementById(
+    "endSubtitle"
+  );
+
+const endSymbol =
+  document.getElementById(
+    "endSymbol"
+  );
+
+// ========================================
+// GLOBAL STATE
+// ========================================
+
+let particles = [];
+
+const colors = [
+  "#D9A7A0",
+  "#A9C4C4",
+  "#C7B4DB",
+  "#E3C5A2",
+  "#FFFFFF"
+];
+
+let sharedArtworks = [];
+
+const disruptPlayers =
+  new Map();
+
+const spentFragments =
+  new Set();
+
+// Per-comet cooldown for Round 1 contact, so a comet resting on one
+// artwork does not machine-gun it with sparkles and sound.
+const cometContactAt =
+  new Map();
+
+const readyPlayers =
+  new Map();
+
+// Nicknames by participant id, collected from player-ready and from the
+// gameplay payloads so an artwork or comet can always be labelled even
+// if its owner joined before the display did.
+const nicknames =
+  new Map();
+
+function nicknameFor(participantId) {
+  return nicknames.get(participantId) || "";
+}
+
+// Nickname paint: white on Round 1's black, ink (#343B4D) on Round 2's
+// light grey, each carrying a contrasting outline so the name stays
+// readable over colourful kaleidoscopes and against moving comets.
+// Callers wrap this in save()/restore(), which clears the stroke state.
+function paintNickname(
+  ctx,
+  text,
+  x,
+  y,
+  fontSize,
+  baseline,
+  opacity
+) {
+  const onDark = currentRound === 1;
+
+  const fill = onDark
+    ? [255, 255, 255]
+    : [52, 59, 77]; // #343B4D
+
+  const outline = onDark
+    ? [0, 0, 0]
+    : [255, 255, 255];
+
+  ctx.font =
+    "600 " + fontSize + "px system-ui, sans-serif";
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = baseline;
+
+  ctx.lineJoin = "round";
+
+  // Proportional, like the type itself: the outline is always a quarter
+  // of the font size, so a nickname scales as one piece of type instead
+  // of text inside a fixed frame — and small names stay crisp rather
+  // than filling in. The 0.5px guard only stops a zero-width stroke,
+  // which canvas would simply drop.
+  ctx.lineWidth = Math.max(0.5, fontSize * 0.25);
+  ctx.strokeStyle =
+    rgba(outline, 0.92 * opacity);
+  ctx.strokeText(text, x, y);
+
+  ctx.fillStyle =
+    rgba(fill, 0.98 * opacity);
+  ctx.fillText(text, x, y);
+}
+
+let nextArtworkId = 1;
+
+let totalHits = 0;
+
+let gamePhase = "lobby";
+
+let roundId = null;
+
+// 1 = Discover (practice), 2 = Compete. The display is the authority for
+// which round is running; both phones follow the roundNumber it sends.
+let currentRound = 1;
+
+// Handles the five-second Round 2 briefing between the rounds.
+let briefingTimer = null;
+
+// Round 2 scoreboards. Both are cumulative and never decrease: a
+// captured artwork leaves the orbit but keeps the point it already
+// earned for CREATE (E1).
+let createScore = 0;
+let disruptScore = 0;
+
+// Unique ids only, so repeated events cannot double-count (E3).
+const scoredArtworkIds = new Set();
+const capturedArtworkIds = new Set();
+
+// Permanent records so a phone that rejoins can rebuild its gallery:
+// what was attached (CREATE) and what was captured (DISRUPT), with the
+// full visual record of each piece.
+const attachmentLog = [];
+const captureLog = [];
+
+// Ring state, computed when Round 2 begins.
+let slotCapacity = 0;
+
+// Drawing radius shared by every artwork carried over from Round 1,
+// computed once at the transition when the three inner layers are laid
+// out. Zero outside Round 2.
+let innerArtworkRadius = 0;
+
+// Radii of those layers, kept so the layer guides can be drawn exactly
+// where the pieces are. Empty outside Round 2.
+let innerLayerRadii = [];
+
+let countdownEndsAt = 0;
+let roundEndsAt = 0;
+let roundStartedAt = 0;
+let recoveryEndsAt = 0;
+
+let gameWinner = null;
+
+let lastStateSentAt = 0;
+
+let lastCountdownShown = null;
+
+let recoveryStarted = false;
+
+// ========================================
+// P5 SHARE SETUP
+// ========================================
+
+function setup() {
+  const helper =
+    createCanvas(1, 1);
+
+  helper.hide();
+  noLoop();
+
+  shareSetup({
+    host: SHARE_HOST,
+    room: SHARE_ROOM,
+    app: SHARE_APP,
+
+    me: {
+      name: "Shared Display",
+      role: "display"
+    }
+  });
+
+  shareConnect().catch(err => console.warn("share:", err));
+}
+
+// ========================================
+// SHARE HELPERS
+// ========================================
+
+function isConnected() {
+  return (
+    typeof shareConnected !==
+      "undefined" &&
+    shareConnected
+  );
+}
+
+function emitGame(name, data) {
+  if (
+    !isConnected() ||
+    typeof shareEmit !==
+      "function"
+  ) {
+    return;
+  }
+
+  shareEmit(name, data);
+}
+
+// ========================================
+// READY PLAYERS
+// ========================================
+
+// A participant is only counted while they are still talking to us.
+// The phones re-send their lobby state every couple of seconds, so a
+// device that disconnects drops out of the count instead of leaving it
+// stuck high — and a device that reconnects keeps one entry, because
+// everything here is keyed by participant id.
+const READY_STALE_MS = 8000;
+
+function pruneStaleLobby() {
+  const cutoff = Date.now() - READY_STALE_MS;
+  let removed = false;
+
+  for (const [id, player] of readyPlayers) {
+    if (player.lastSeen < cutoff) {
+      readyPlayers.delete(id);
+      removed = true;
+    }
+  }
+
+  return removed;
+}
+
+// STEP: the player typed a nickname and opened the instructions. They
+// have joined the lobby but are NOT ready yet — that distinction is
+// what lets a phone say "waiting for the other player to get ready"
+// instead of claiming the other role has not arrived.
+function receiveJoined(data) {
+  if (gamePhase !== "lobby") return;
+
+  const id = data.participantId;
+  const role = data.mode;
+
+  if (typeof id !== "string" || !id) return;
+  if (role !== "create" && role !== "disrupt") return;
+
+  if (
+    typeof data.nickname === "string" &&
+    data.nickname
+  ) {
+    nicknames.set(id, data.nickname);
+  }
+
+  const existing = readyPlayers.get(id);
+
+  readyPlayers.set(id, {
+    id,
+    role,
+    ready: existing ? existing.ready : false,
+    lastSeen: Date.now()
+  });
+
+  // Counts only — starting the round is the host's call.
+  updateLobbyStatus();
+}
+
+// STEP: the player tapped "I'm Ready".
+function receiveReady(data) {
+  if (
+    gamePhase !== "lobby"
+  ) {
+    return;
+  }
+
+  const id =
+    data.participantId;
+
+  const role =
+    data.mode;
+
+  if (
+    typeof id !== "string" ||
+    !id
+  ) {
+    return;
+  }
+
+  if (
+    role !== "create" &&
+    role !== "disrupt"
+  ) {
+    return;
+  }
+
+  if (
+    typeof data.nickname === "string" &&
+    data.nickname
+  ) {
+    nicknames.set(id, data.nickname);
+  }
+
+  readyPlayers.set(id, {
+    id,
+    role,
+    ready: data.ready === true,
+    lastSeen: Date.now()
+  });
+
+  // Counts only — starting the round is the host's call.
+  updateLobbyStatus();
+}
+
+function countJoined(role) {
+  let count = 0;
+
+  for (
+    const player
+    of readyPlayers.values()
+  ) {
+    if (player.role === role) {
+      count++;
+    }
+  }
+
+  return count;
+}
+
+function countReady(role) {
+  let count = 0;
+
+  for (
+    const player of
+    readyPlayers.values()
+  ) {
+    if (
+      player.role === role &&
+      player.ready
+    ) {
+      count++;
+    }
+  }
+
+  return count;
+}
+
+function updateLobbyStatus() {
+  // Drop anyone who has stopped talking to us before counting.
+  pruneStaleLobby();
+
+  const createReady = countReady("create");
+  const disruptReady = countReady("disrupt");
+
+  const createJoined = countJoined("create");
+  const disruptJoined = countJoined("disrupt");
+
+  lobbyStatus.textContent =
+    "CREATE ready: " +
+    createReady +
+    " · DISRUPT ready: " +
+    disruptReady;
+
+  // The host presses this. It stays disabled until both roles are
+  // represented, and it re-disables itself the moment a disconnect
+  // empties either side.
+  const canStart =
+    createReady >= 1 &&
+    disruptReady >= 1;
+
+  startButton.disabled = !canStart;
+
+  startButton.innerHTML = canStart
+    ? 'Start Game <span>↗</span>'
+    : 'Waiting for Players <span>···</span>';
+
+  // Tell every phone what the lobby actually looks like, so each of
+  // them can name the role it is waiting for.
+  if (typeof emitGame === "function") {
+    emitGame("lobby-state", {
+      create: {
+        joined: createJoined,
+        ready: createReady
+      },
+      disrupt: {
+        joined: disruptJoined,
+        ready: disruptReady
+      }
+    });
+  }
+}
+
+// The host starts the round by clicking "Start Game". Nothing here
+// runs on its own: players may sit in the lobby, join late and read the
+// instructions for as long as the host lets them.
+function tryStartCountdown() {
+  if (gamePhase !== "lobby") {
+    return;
+  }
+
+  if (
+    countReady("create") < 1 ||
+    countReady("disrupt") < 1
+  ) {
+    return;
+  }
+
+  startCountdown();
+}
+
+// ========================================
+// ROUND SETTINGS + THEME
+// ========================================
+
+function currentRoundSettings() {
+  return ROUNDS[currentRound] || ROUNDS[1];
+}
+
+function isPracticeRound() {
+  return currentRoundSettings().practice === true;
+}
+
+// Round 1 is pure black. The lobby and Round 2 keep the original
+// light-grey background, so the class is only present while Round 1
+// is actually running.
+function applyRoundTheme() {
+  document.body.classList.toggle(
+    "round-discover",
+    gamePhase !== "lobby" && currentRound === 1
+  );
+}
+
+// ========================================
+// ORBITAL RING, SCORING AND WINS
+// ========================================
+
+// Angle of a slot on the shared ring before rotation.
+// ============================================================
+// WHERE THE COMPOSITION IS ALLOWED TO LIVE
+// ============================================================
+//
+// The interface owns the top of the screen — timer, scoreboard,
+// exhibition label, connection status, presentation controls — and the
+// bottom-right corner, where the volume controls sit. The Round 2
+// composition therefore lives in the band they leave free: below the
+// timer and scoreboard, above the volume controls, so no artwork can
+// ever be drawn behind the interface.
+//
+// Nothing here is hardcoded. The band is measured from the live HUD
+// (elements hidden by body.playing are ignored automatically), so
+// moving an element moves the artwork with it. Cached, because
+// slotPosition asks for it twenty times a frame.
+let bandCache = { at: -1e9, w: 0, h: 0, cls: "", band: null };
+
+function compositionBand() {
+  const w = shared.clientWidth;
+  const h = shared.clientHeight;
+  const cls = document.body.className;
+  const now = performance.now();
+
+  if (
+    bandCache.w === w &&
+    bandCache.h === h &&
+    bandCache.cls === cls &&
+    now - bandCache.at < 250
+  ) {
+    return bandCache.band;
+  }
+
+  const GAP = 12;
+  let top = 0;
+  let bottom = h;
+
+  // Anything sitting in the upper half lowers the ceiling…
+  const above = [
+    "#gameTimer",
+    "#connectionStatus",
+    ".scoreboard",
+    ".exhibition-label",
+    ".demo-controls",
+    ".reset"
+  ];
+
+  // …and anything in the lower half raises the floor.
+  const below = [".audio-controls", ".reset"];
+
+  // A box can only be measured while it is laid out: display:none has
+  // no geometry at all, yet the scoreboard is display:none until the
+  // round starts and would then drop over the composition. So those
+  // elements are revealed invisibly for the duration of the call —
+  // visibility:hidden keeps them off screen — and put straight back.
+  function measure(sel) {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+
+    const cs = getComputedStyle(el);
+
+    if (cs.display === "none") {
+      const prevDisplay = el.style.display;
+      const prevVisibility = el.style.visibility;
+
+      el.style.display = "flex";
+      el.style.visibility = "hidden";
+
+      const b = el.getBoundingClientRect();
+
+      el.style.display = prevDisplay;
+      el.style.visibility = prevVisibility;
+
+      return b;
+    }
+
+    // Opacity and visibility do not affect layout, so their rectangles
+    // are real even while the element is fading out.
+    return el.getBoundingClientRect();
+  }
+
+  for (const sel of above) {
+    const b = measure(sel);
+    if (b && b.height > 0 && b.bottom <= h / 2) {
+      top = Math.max(top, b.bottom);
+    }
+  }
+
+  for (const sel of below) {
+    const b = measure(sel);
+    if (b && b.height > 0 && b.top >= h / 2) {
+      bottom = Math.min(bottom, b.top);
+    }
+  }
+
+  // Never let a strange viewport collapse the band to nothing.
+  if (bottom - top < h * 0.45) {
+    top = h * 0.25;
+    bottom = h * 0.75;
+  }
+
+  const band = { top: top + GAP, bottom: bottom - GAP };
+  band.cy = (band.top + band.bottom) / 2;
+  band.half = (band.bottom - band.top) / 2;
+
+  bandCache = { at: now, w, h, cls, band };
+  return band;
+}
+
+// Radius of the outer ring: as large as SLOTS allows, but never larger
+// than the band can hold once the artworks themselves are counted —
+// ring radius plus artwork radius has to fit inside the band, and the
+// artwork radius is a fixed share of the ring's own spacing, so this
+// solves for the largest ring that still clears the interface.
+function ringRadiusPx(w, h) {
+  const band = compositionBand();
+  const shortest = Math.min(w, h);
+  const perPlace =
+    (ATTACHED_MAX_FRACTION * Math.PI * 2) / SLOTS.count;
+
+  // The bob counts too: a place at the top of the ring breathes
+  // outwards by driftRadial, so ring radius + bob + artwork radius is
+  // what has to fit inside the band.
+  const bob = shortest * SLOTS.driftRadial;
+
+  return Math.max(
+    40,
+    Math.min(
+      SLOTS.radius * shortest,
+      (band.half - bob) / (1 + perPlace)
+    )
+  );
+}
+
+function ringSpacingPx(w, h) {
+  return (Math.PI * 2 * ringRadiusPx(w, h)) / SLOTS.count;
+}
+
+function slotAngle(index) {
+  if (!slotCapacity) return 0;
+  return -Math.PI / 2 + (index / slotCapacity) * Math.PI * 2;
+}
+
+// Normalised screen position of one of the 20 outer places.
+//
+// There is no shared ring angle any more: each place drifts on its own
+// phase, breathing slowly in and out of the circle with only a hair of
+// sideways jitter, so the orbit lives and breathes without ever turning
+// as one rigid wheel (no "London Eye").
+//
+// Both callers (the artwork itself and the empty marker for that place)
+// go through this function, so a marker always sits exactly where a
+// piece would land.
+function slotPosition(index) {
+  const w = shared.clientWidth;
+  const h = shared.clientHeight;
+  const shortest = Math.min(w, h);
+  const now = performance.now();
+
+  // Centred in the band the interface leaves free, at the largest
+  // radius that still clears it (see compositionBand / ringRadiusPx).
+  const band = compositionBand();
+  const base = ringRadiusPx(w, h);
+
+  const r =
+    base +
+    Math.sin(
+      now * (0.00012 + (index % 5) * 0.000031) + index * 2.3
+    ) *
+      shortest *
+      SLOTS.driftRadial;
+
+  const a =
+    slotAngle(index) +
+    Math.sin(
+      now * (0.00009 + (index % 7) * 0.000027) + index * 1.7
+    ) *
+      SLOTS.driftAngle;
+
+  return {
+    x: (w / 2 + Math.cos(a) * r) / w,
+    y: (band.cy + Math.sin(a) * r) / h
+  };
+}
+
+function isSlotOccupied(index) {
+  for (let i = 0; i < sharedArtworks.length; i++) {
+    if (sharedArtworks[i].slotIndex === index) return true;
+  }
+  return false;
+}
+
+// Nearest empty slot within snapping distance, or -1 when every place
+// is taken (E4: artworks then wait in their formation).
+function nearestFreeSlot(x, y) {
+  const w = shared.clientWidth;
+  const h = shared.clientHeight;
+  const threshold = Math.min(w, h) * SLOTS.attachDistance;
+
+  let best = -1;
+  let bestDist = threshold;
+
+  for (let i = 0; i < slotCapacity; i++) {
+    if (isSlotOccupied(i)) continue;
+
+    const p = slotPosition(i);
+    const dx = (p.x - x) * w;
+    const dy = (p.y - y) * h;
+    const d = Math.sqrt(dx * dx + dy * dy);
+
+    if (d <= bestDist) {
+      best = i;
+      bestDist = d;
+    }
+  }
+
+  return best;
+}
+
+// The empty places waiting for an artwork — and only those: markers
+// belong to the 20 outer places, so the inner spiral where the Round 1
+// artworks live never shows a marker, only the pieces themselves.
+//
+// Drawn behind the artworks so a claimed place is covered by the piece
+// sitting in it. They are deliberately the quietest thing on the ring —
+// small, faint, dashed — so an occupied place is always the thing your
+// eye lands on: an artwork is ~93px across here against a ~16px marker.
+// They follow the same drift as the places themselves.
+function drawEmptySlots(ctx, w, h) {
+  const shortest = Math.min(w, h);
+  const dot = Math.max(2.5, shortest * 0.0055);
+
+  ctx.save();
+
+  // A touch more presence than before — enough that an open place is
+  // findable at a glance — while still an order of magnitude quieter
+  // than the artwork that will cover it.
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([5, 7]);
+  ctx.strokeStyle = "rgba(52,59,77,0.26)";
+  ctx.fillStyle = "rgba(52,59,77,0.38)";
+
+  for (let i = 0; i < slotCapacity; i++) {
+    if (isSlotOccupied(i)) continue;
+
+    const p = slotPosition(i);
+    const x = p.x * w;
+    const y = p.y * h;
+
+    ctx.beginPath();
+    ctx.arc(x, y, dot * 2.4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(x, y, dot * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+// The layer guides: hairline circles drawn exactly where the pieces
+// sit, so three rings of three or four artworks read as three layers
+// instead of a scatter, and so the 20 outer places read as one circle
+// even when half of them are still empty. The progressive rotation
+// between the inner circles is what turns the whole thing into a
+// gentle spiral.
+//
+// Deliberately the faintest marks on the screen — a guide, not a
+// container — and never empty-slot markers: these circles are never
+// empty of meaning, the places sit on them.
+function drawLayerGuides(ctx, w, h) {
+  const band = compositionBand();
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(52,59,77,0.11)";
+  ctx.lineWidth = 1;
+
+  // The outer ring: one circle through all 20 places.
+  if (slotCapacity > 0) {
+    ctx.beginPath();
+    ctx.arc(
+      w / 2,
+      band.cy,
+      ringRadiusPx(w, h),
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+  }
+
+  // The inner layers: one circle per layer the carried pieces occupy.
+  for (let i = 0; i < innerLayerRadii.length; i++) {
+    ctx.beginPath();
+    ctx.arc(
+      w / 2,
+      band.cy,
+      innerLayerRadii[i],
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// Round 2: move every artwork carried over from Round 1 into the inner
+// layers, and leave the whole outer ring to the new game.
+//
+// The structure:
+//   • the old artworks sit on up to three concentric inner layers,
+//     spaced far enough apart that each layer reads as its own circle
+//     (a step of 2.5 body-radii, so there is a clear annulus of
+//     background between layers), with each layer rotated a little
+//     further round than the one inside it — the gentle spiral;
+//   • layer radii are derived from how many pieces each layer holds
+//     and from the room the band leaves, so every piece keeps a visible
+//     gap to its neighbours;
+//   • they stay visible for the whole round and are protected — DISRUPT
+//     cannot capture them (checkCollisions treats contact with one as a
+//     harmless sparkle, exactly like Round 1);
+//   • they carry no place index, so they never show an empty marker;
+//   • the outer ring holds exactly SLOTS.count = 20 places, and that is
+//     where all Round 2 creation, capture and scoring happens.
+//
+// The layout is computed once, here, and never recomputed: each piece
+// keeps its layer and its angle for the whole round, so nothing ever
+// slides to a new spot. Capacity is fixed too — a capture frees a place
+// without shrinking the ring, and when all 20 are taken a new artwork
+// simply waits until one opens up.
+function placeCarriedArtworksInSpiral() {
+  const carried = sharedArtworks.length;
+
+  slotCapacity = SLOTS.count;
+  innerArtworkRadius = 0;
+  innerLayerRadii = [];
+
+  const now = performance.now();
+
+  if (carried === 0) return;
+
+  const w = shared.clientWidth;
+  const h = shared.clientHeight;
+  const shortest = Math.min(w, h);
+  const band = compositionBand();
+
+  // How large an outer piece will be — the measure the inner layers
+  // have to stay visibly smaller than.
+  const outerSpacing = ringSpacingPx(w, h);
+
+  const outerRadius = Math.min(
+    0.15 * shortest * ATTACHED_SCALE,
+    outerSpacing * ATTACHED_MAX_FRACTION
+  );
+
+  // Room left for the inner layers: the ring radius, minus the outward
+  // reach of the drifting outer places, minus one outer artwork's
+  // radius, minus a gap of background.
+  const clearance =
+    ringRadiusPx(w, h) -
+    shortest * SLOTS.driftRadial -
+    outerRadius -
+    shortest * INNER_EDGE_GAP;
+
+  const layers = Math.min(INNER_LAYERS, carried);
+  const perLayer = Math.ceil(carried / INNER_LAYERS);
+
+  // Fit. The densest layer sets the innermost radius it needs to clear
+  // its own neighbours; each layer above steps a clear 2.5 bodies
+  // further out so the three circles stay separate; and the outermost
+  // piece's own edge has to end inside the clearance. Solving that for
+  // the piece radius gives the largest size all three constraints allow.
+  const fit =
+    clearance /
+    ((perLayer * 1.15) / Math.PI +
+      (layers - 1) * INNER_LAYER_STEP +
+      1);
+
+  innerArtworkRadius = Math.max(
+    8,
+    Math.min(outerRadius * INNER_DOMINANCE, fit)
+  );
+
+  // Three circles, as far apart as the room allows, with the innermost
+  // as far out as it needs to be to hold its own pieces.
+  const outermost = clearance - innerArtworkRadius;
+  const step = INNER_LAYER_STEP * innerArtworkRadius;
+
+  for (let layer = 0; layer < layers; layer++) {
+    const from = Math.floor((layer * carried) / layers);
+    const to = Math.floor(((layer + 1) * carried) / layers);
+    const count = Math.max(1, to - from);
+
+    const R = Math.max(
+      (count * innerArtworkRadius * 1.15) / Math.PI,
+      outermost - (layers - 1 - layer) * step
+    );
+
+    innerLayerRadii[layer] = R;
+
+    // Each layer starts a little further round than the one inside it,
+    // so the eye follows a rotation outward — a spiral rather than a
+    // target. Pieces inside one layer stay evenly spaced on their
+    // circle, which is what keeps the arrangement reading as organised.
+    const offset =
+      -Math.PI / 2 + layer * INNER_LAYER_ROTATION;
+
+    for (let j = 0; j < count; j++) {
+      const k = sharedArtworks[from + j];
+      const a = offset + (j / count) * Math.PI * 2;
+
+      k.x = (w / 2 + Math.cos(a) * R) / w;
+      k.y = (band.cy + Math.sin(a) * R) / h;
+      k.slotIndex = null;
+      k.preExisting = true;
+
+      k.opacityFrom = getOpacity(k, now);
+      k.opacityTo = 1;
+      k.transitionStartedAt = now;
+    }
+  }
+}
+
+// Snap a free artwork into the nearest empty place. The display is the
+// only authority for this, so two artworks can never claim one slot (E5).
+function attachArtwork(k) {
+  const index = nearestFreeSlot(k.x, k.y);
+
+  if (index === -1) return false;
+
+  k.slotIndex = index;
+  k.attached = true;
+
+  // Cumulative and unique: an artwork scores exactly once, even if the
+  // slot is later vacated and re-claimed (E1/E3).
+  if (!scoredArtworkIds.has(k.artworkId)) {
+    scoredArtworkIds.add(k.artworkId);
+    createScore++;
+
+    // Permanent record for gallery rebuilds after a reconnect.
+    attachmentLog.push({
+      artworkId: k.artworkId,
+      participantId: k.participantId,
+      nickname: k.nickname || "",
+      family: k.family,
+      seed: k.seed,
+      colors: k.colors,
+      sections: k.sections,
+      fragments: k.fragments
+    });
+  }
+
+  playAttachTone();
+
+  emitGame("artwork-attached", {
+    roundId,
+    artworkId: k.artworkId,
+    participantId: k.participantId,
+    nickname: k.nickname || "",
+    slot: index,
+    preExisting: !!k.preExisting,
+    createScore,
+
+    // Full visual record, so the owner can draw a true-form miniature
+    // without keeping the piece itself around.
+    family: k.family,
+    seed: k.seed,
+    colors: k.colors,
+    sections: k.sections,
+    fragments: k.fragments
+  });
+
+  updateScoreboard();
+  checkWinCondition();
+  return true;
+}
+
+// Called every frame while Round 2 runs: free artworks the CREATE
+// phones have steered near an empty slot are claimed.
+function tryAttachments() {
+  if (gamePhase !== "playing" || currentRound !== 2) return;
+
+  for (let i = 0; i < sharedArtworks.length; i++) {
+    const k = sharedArtworks[i];
+
+    // Carried from Round 1: already placed in the inner spiral and
+    // outside the contest — it never claims one of the 20 places.
+    if (k.slotIndex != null || k.preExisting) continue;
+
+    attachArtwork(k);
+  }
+}
+
+// Cumulative capture point for DISRUPT, counted once per artwork. The
+// payload carries the piece's full visual record so the capturing
+// player can show a true-form miniature, now or after a reconnect.
+function recordCapture(artwork, capturedBy) {
+  if (!artwork) return;
+
+  const artworkId = artwork.artworkId;
+
+  if (capturedArtworkIds.has(artworkId)) return;
+
+  capturedArtworkIds.add(artworkId);
+  disruptScore++;
+
+  const record = {
+    artworkId,
+    creatorId: artwork.participantId,
+    creatorNickname: artwork.nickname || "",
+    capturedBy: capturedBy || "",
+    family: artwork.family,
+    seed: artwork.seed,
+    colors: artwork.colors,
+    sections: artwork.sections,
+    fragments: artwork.fragments
+  };
+
+  captureLog.push(record);
+
+  emitGame("artwork-captured", {
+    roundId,
+    disruptScore,
+    createScore,
+    ...record
+  });
+
+  updateScoreboard();
+  checkWinCondition();
+}
+
+// Round 2 is untimed: the first team to reach the target wins (E5/E3).
+// Events are handled one at a time, so the first crossing is the winner
+// and there is never a tie.
+function checkWinCondition() {
+  if (gamePhase !== "playing" || currentRound !== 2) return;
+
+  if (createScore >= GAME.winTarget) {
+    finishGame("create");
+    return;
+  }
+
+  if (disruptScore >= GAME.winTarget) {
+    finishGame("disrupt");
+  }
+}
+
+// The two team counters, shown only while Round 2 runs.
+function updateScoreboard() {
+  if (!scoreboard) return;
+
+  scoreboard.style.display =
+    gamePhase === "playing" && currentRound === 2
+      ? "flex"
+      : "none";
+
+  if (createScoreValue) {
+    createScoreValue.textContent = createScore;
+  }
+
+  if (disruptScoreValue) {
+    disruptScoreValue.textContent = disruptScore;
+  }
+}
+
+// ========================================
+// GAME COUNTDOWN
+// ========================================
+
+function startCountdown() {
+  gamePhase = "countdown";
+
+  countdownCaption.textContent =
+    currentRoundSettings().label;
+
+  applyRoundTheme();
+
+  roundId =
+    "round-" +
+    Date.now() +
+    "-" +
+    Math.random()
+      .toString(36)
+      .slice(2, 7);
+
+  // Only a fresh session starts empty. Between Round 1 and Round 2 the
+  // artworks have to survive, so Round 2's countdown clears nothing.
+  if (currentRound === 1) {
+    clearRoundArtwork();
+  }
+
+  countdownEndsAt =
+    Date.now() +
+    GAME.countdownMs;
+
+  lastCountdownShown = null;
+
+  document.body.classList.add(
+    "playing"
+  );
+
+  countdownOverlay.style.display =
+    "flex";
+
+  briefingOverlay.style.display =
+    "none";
+
+  endOverlay.style.display =
+    "none";
+
+  recoveryMessage.style.display =
+    "none";
+
+  resizeAll();
+
+  emitGame("game-countdown", {
+    roundId,
+
+    roundNumber: currentRound,
+
+    countdownMs:
+      GAME.countdownMs
+  });
+}
+
+// ========================================
+// GAME START
+// ========================================
+
+// Round 1 runs as a two-step tutorial on the shared display: a looping
+// scoop demonstration for the first ten seconds, then a short "well
+// done" and the steering prompt. It sits in a bottom band with
+// pointer-events off, and fades out before the round ends, so it never
+// covers the living universe or blocks a scoop.
+const TUTORIAL_STEP1_MS = 10000;
+const TUTORIAL_FADE_MS = 4000;
+
+function updateTutorial(now) {
+  if (!tutorialOverlay) return;
+
+  const visible =
+    gamePhase === "playing" &&
+    currentRound === 1 &&
+    roundStartedAt > 0;
+
+  if (!visible) {
+    tutorialOverlay.classList.remove("is-visible");
+    return;
+  }
+
+  const elapsed = now - roundStartedAt;
+
+  if (elapsed < TUTORIAL_STEP1_MS) {
+    if (tutorialStep1) tutorialStep1.classList.add("is-active");
+    if (tutorialStep2) tutorialStep2.classList.remove("is-active");
+  } else {
+    if (tutorialStep1) tutorialStep1.classList.remove("is-active");
+    if (tutorialStep2) tutorialStep2.classList.add("is-active");
+  }
+
+  const fadeAt = ROUNDS[1].roundMs - TUTORIAL_FADE_MS;
+
+  tutorialOverlay.classList.toggle(
+    "is-visible",
+    elapsed < fadeAt
+  );
+}
+
+function startRound() {
+  gamePhase = "playing";
+
+  // Keeps the background matched to the round even if the countdown
+  // that normally precedes this was skipped.
+  applyRoundTheme();
+
+  const now =
+    Date.now();
+
+  const settings =
+    currentRoundSettings();
+
+  roundEndsAt =
+    now + settings.roundMs;
+
+  // Drives the Round 1 tutorial overlays: step 1 for the first ten
+  // seconds, step 2 after that, fading out before the round ends.
+  roundStartedAt = now;
+
+  // Shared beat clock: every device derives its pulses from this epoch,
+  // so the heartbeat and music stay in step without per-beat traffic.
+  beatEpoch = now;
+  setArtBeatEpoch(now, BEAT_BPM);
+
+  // Round 2 is decided by the score alone (E2/E6): no timer victory and
+  // no recovery countdown any more.
+  recoveryEndsAt = 0;
+  recoveryStarted = false;
+
+  countdownOverlay.style.display =
+    "none";
+
+  if (currentRound === 1) {
+    clearRoundArtwork();
+  }
+
+  updateScoreboard();
+
+  emitGame("game-start", {
+    roundId,
+
+    roundNumber: currentRound,
+
+    beatEpoch,
+    beatBpm: BEAT_BPM,
+
+    remainingMs:
+      settings.roundMs,
+
+    recoveryRemainingMs: 0,
+
+    // Artworks already living in the protected inner spiral: phones
+    // must not steer these, and they do not count towards the phone's
+    // three-unattached budget.
+    carriedIds:
+      currentRound === 2
+        ? sharedArtworks
+            .filter((k) => k.preExisting)
+            .map((k) => k.artworkId)
+        : []
+  });
+
+  sendGameState();
+}
+
+// ========================================
+// ROUND STATE
+// ========================================
+
+function sendGameState() {
+  if (
+    gamePhase !== "playing"
+  ) {
+    return;
+  }
+
+  const now = Date.now();
+
+  emitGame("game-state", {
+    roundId,
+
+    roundNumber: currentRound,
+
+    phase: "playing",
+
+    // Keeps every device on the same beat without per-beat messages.
+    beatEpoch,
+    beatBpm: BEAT_BPM,
+
+    remainingMs:
+      Math.max(
+        0,
+        roundEndsAt - now
+      ),
+
+    recoveryRemainingMs:
+      recoveryEndsAt > 0
+        ? Math.max(
+            0,
+            recoveryEndsAt - now
+          )
+        : 0,
+
+    artworkCount:
+      sharedArtworks.length,
+
+    // The artworks living in the protected inner spiral. A phone that
+    // missed game-start — a rejoin, a backgrounded tab — still has to
+    // leave these alone and keep them out of its three-unattached
+    // count, so the list travels with every state sync too.
+    carriedIds:
+      currentRound === 2
+        ? sharedArtworks
+            .filter((k) => k.preExisting)
+            .map((k) => k.artworkId)
+        : [],
+
+    fragmentCount:
+      countActiveFragments(
+        performance.now()
+      )
+  });
+
+  lastStateSentAt = now;
+}
+
+// The CREATE phone draws the display's positions rather than its own
+// simulation, so the shared screen and the phone cannot drift apart.
+// Sent often enough to look continuous, and only while a round runs.
+const POSITION_INTERVAL = 120;
+let lastPositionSentAt = 0;
+
+function sendArtworkPositions() {
+  if (gamePhase !== "playing") return;
+
+  const now = Date.now();
+
+  if (now - lastPositionSentAt < POSITION_INTERVAL) return;
+  lastPositionSentAt = now;
+
+  const w = shared.clientWidth;
+  const h = shared.clientHeight;
+
+  if (w <= 0 || h <= 0 || sharedArtworks.length === 0) return;
+
+  const list = [];
+
+  for (let i = 0; i < sharedArtworks.length; i++) {
+    const k = sharedArtworks[i];
+    const p = getArtworkPosition(k, w, h, performance.now());
+
+    list.push({
+      id: k.artworkId,
+      x: p.x / w,
+      y: p.y / h,
+
+      // The fraction the display itself draws at, so both screens
+      // agree on how large this piece is — position and size travel
+      // together.
+      r: artworkRadiusFraction(k)
+    });
+  }
+
+  emitGame("artwork-positions", {
+    roundId,
+    artworks: list
+  });
+}
+
+// ========================================
+// RECEIVE NETWORK EVENTS
+// ========================================
+
+function shareEvent(
+  name,
+  data,
+  from
+) {
+  if (!data) {
+    return;
+  }
+
+  if (
+    name === "player-joined"
+  ) {
+    receiveJoined(data);
+    return;
+  }
+
+  if (
+    name === "player-ready"
+  ) {
+    receiveReady(data);
+    return;
+  }
+
+  if (
+    name === "scoop"
+  ) {
+    receiveCreate(data);
+    return;
+  }
+
+  if (
+    name === "disrupt"
+  ) {
+    receiveDisrupt(data);
+    return;
+  }
+
+  if (
+    name === "formation"
+  ) {
+    receiveFormation(data);
+    return;
+  }
+
+  if (
+    name === "gallery-request"
+  ) {
+    receiveGalleryRequest(data);
+    return;
+  }
+}
+
+// ========================================
+// RECEIVE CREATE
+// ========================================
+
+function receiveCreate(data) {
+  if (
+    gamePhase !== "playing"
+  ) {
+    return;
+  }
+
+  if (
+    data.player !== 1 ||
+    !data.artwork
+  ) {
+    return;
+  }
+
+  if (
+    data.roundId !== roundId
+  ) {
+    return;
+  }
+
+  const a =
+    data.artwork;
+
+  if (
+    !Number.isFinite(a.x) ||
+    !Number.isFinite(a.y) ||
+    !Number.isFinite(a.radius) ||
+    !Array.isArray(a.colors) ||
+    !Array.isArray(a.fragments)
+  ) {
+    return;
+  }
+
+  if (
+    typeof data.nickname === "string" &&
+    data.nickname
+  ) {
+    nicknames.set(
+      data.participantId || "create-default",
+      data.nickname
+    );
+  }
+
+  addSharedArtwork(
+    a,
+    data.participantId ||
+      "create-default"
+  );
+
+  // A successful new artwork
+  // cancels recovery.
+  recoveryEndsAt = 0;
+
+  recoveryStarted = false;
+
+  recoveryMessage.style.display =
+    "none";
+
+  sendGameState();
+}
+
+// CREATE phones steer their free artworks as one formation and report
+// the positions. The display only applies them to pieces it has not
+// already placed, so a snap already made cannot be pulled back out.
+// Per-player steering offset, in normalised units, sent by each CREATE
+// phone. Round 1's shared composition shifts by this so the display
+// responds to the same gesture the player makes.
+const participantSteer = new Map();
+
+// How strongly a full-lock tilt (±0.45) moves the composition, as a
+// fraction of the shorter screen side.
+const STEER_GAIN = 0.45;
+
+function receiveFormation(data) {
+  if (
+    gamePhase !== "playing"
+  ) {
+    return;
+  }
+
+  if (
+    data.roundId != null &&
+    data.roundId !== roundId
+  ) {
+    return;
+  }
+
+  const participantId = data.participantId;
+
+  if (
+    typeof participantId !== "string" ||
+    !participantId
+  ) {
+    return;
+  }
+
+  if (
+    typeof data.nickname === "string" &&
+    data.nickname
+  ) {
+    nicknames.set(participantId, data.nickname);
+  }
+
+  // Steering input. Round 1 folds this into the shared composition;
+  // Round 2 still uses the absolute positions below.
+  if (
+    Number.isFinite(data.offsetX) ||
+    Number.isFinite(data.offsetY)
+  ) {
+    participantSteer.set(participantId, {
+      x: Number.isFinite(data.offsetX) ? data.offsetX : 0,
+      y: Number.isFinite(data.offsetY) ? data.offsetY : 0,
+      at: Date.now()
+    });
+  }
+
+  if (!Array.isArray(data.artworks)) return;
+
+  for (let i = 0; i < data.artworks.length; i++) {
+    const incoming = data.artworks[i];
+
+    for (let j = 0; j < sharedArtworks.length; j++) {
+      const k = sharedArtworks[j];
+
+      if (
+        String(k.artworkId) !== String(incoming.id) ||
+        k.participantId !== participantId
+      ) {
+        continue;
+      }
+
+      // Already on the ring, or carried over from Round 1 into the
+      // inner spiral: the phone must not move it any more.
+      if (k.slotIndex != null || k.preExisting) break;
+
+      if (Number.isFinite(incoming.x)) k.x = incoming.x;
+      if (Number.isFinite(incoming.y)) k.y = incoming.y;
+
+      break;
+    }
+  }
+}
+
+// A phone asks for its own gallery when it joins and again after it
+// reconnects. The display answers from its permanent logs, so a reload
+// never loses what a player attached or captured — and the phone only
+// ever applies entries that belong to its own player id.
+function receiveGalleryRequest(data) {
+  if (
+    typeof data.participantId !== "string" ||
+    !data.participantId
+  ) {
+    return;
+  }
+
+  const id = data.participantId;
+
+  // The CREATE player's surviving gallery: my artworks that are still
+  // in play — either holding one of the 20 places, or living on as a
+  // protected piece in the inner spiral. The display owns that live
+  // state, so it is authoritative after a reconnect, and a piece can
+  // only leave it by being captured (outer pieces only) or a reset.
+  //
+  // attachmentLog is deliberately not the source here: it is the
+  // lifetime record behind the separate running total below, and it
+  // must never resurrect a piece that has legitimately gone.
+  const surviving = [];
+
+  for (let i = 0; i < sharedArtworks.length; i++) {
+    const k = sharedArtworks[i];
+
+    if (k.participantId !== id) continue;
+
+    // Either holding one of the 20 outer places, or carried over from
+    // Round 1 and living in the protected inner spiral — both are still
+    // mine, and neither has gone. A new piece waiting for a place has
+    // never been part of the gallery.
+    if (k.slotIndex == null && !k.preExisting) continue;
+
+    // Never hand back a piece DISRUPT has taken.
+    if (capturedArtworkIds.has(k.artworkId)) continue;
+
+    surviving.push({
+      artworkId: k.artworkId,
+      nickname: k.nickname || "",
+      family: k.family,
+      seed: k.seed,
+      colors: k.colors,
+      sections: k.sections,
+      fragments: k.fragments
+    });
+  }
+
+  // Pieces I captured, with the original creator's identity intact.
+  const captures = [];
+
+  for (let i = 0; i < captureLog.length; i++) {
+    const c = captureLog[i];
+
+    if (c.capturedBy !== id) continue;
+
+    captures.push({
+      artworkId: c.artworkId,
+      nickname: c.creatorNickname,
+      family: c.family,
+      seed: c.seed,
+      colors: c.colors,
+      sections: c.sections,
+      fragments: c.fragments
+    });
+  }
+
+  let lifetimeAttachments = 0;
+
+  for (let i = 0; i < attachmentLog.length; i++) {
+    if (attachmentLog[i].participantId === id) {
+      lifetimeAttachments++;
+    }
+  }
+
+  emitGame("gallery-state", {
+    roundId,
+    participantId: id,
+    surviving,
+    captures,
+    lifetimeAttachments,
+    lifetimeCaptures: captures.length
+  });
+}
+
+// ========================================
+// CREATE ARTWORK STORAGE
+// ========================================
+
+function addSharedArtwork(
+  a,
+  participantId
+) {
+  const now =
+    performance.now();
+
+  for (
+    const k of sharedArtworks
+  ) {
+    // Stage 5.3: a piece already holding a ring place has left the
+    // depth stack. Round 2's ring peers stay at full visibility until
+    // DISRUPT captures them — only free pieces still take depth.
+    if (k.slotIndex != null) {
+      continue;
+    }
+
+    k.opacityFrom =
+      getOpacity(k, now);
+
+    k.opacityTo = Math.max(
+      OLDEST_OPACITY,
+
+      k.opacityTo -
+      (
+        1 - OLDEST_OPACITY
+      ) / FADE_LAYERS
+    );
+
+    k.transitionStartedAt =
+      now;
+  }
+
+  const artworkId =
+    a.artworkId ||
+    a.id ||
+    (
+      "art-" +
+      nextArtworkId++
+    );
+
+  // A creator can send a unique
+  // artworkId so that the same
+  // artwork can be erased on
+  // their own phone.
+  const artwork = {
+    ...a,
+
+    artworkId,
+    participantId,
+
+    opacityFrom: 0,
+    opacityTo: 1,
+
+    transitionStartedAt:
+      now,
+
+    rotationNow:
+      Number.isFinite(
+        a.rotation
+      )
+        ? a.rotation
+        : 0,
+
+    createdAt: now,
+
+    // Independent circular orbit
+    // around the initial position.
+    orbitRadius:
+      Number.isFinite(
+        a.orbitRadius
+      )
+        ? a.orbitRadius
+        : 0.025 +
+          Math.random() * 0.065,
+
+    orbitSpeed:
+      Number.isFinite(
+        a.orbitSpeed
+      )
+        ? a.orbitSpeed
+        : 0.00025 +
+          Math.random() * 0.00065,
+
+    orbitPhase:
+      Number.isFinite(
+        a.orbitPhase
+      )
+        ? a.orbitPhase
+        : Math.random() *
+          Math.PI * 2,
+
+    orbitDirection:
+      Number.isFinite(
+        a.orbitDirection
+      )
+        ? a.orbitDirection
+        : Math.random() < .5
+          ? -1
+          : 1
+  };
+
+  sharedArtworks.push(
+    artwork
+  );
+
+  // Stage 5.2: no FIFO eviction of the general kind. The only removal
+  // besides a capture is the Round 1 tutorial limit below, which is
+  // scoped to one player's own artworks.
+  if (currentRound === 1) {
+    enforceTutorialLimit(participantId);
+  }
+}
+
+// Round 1 tutorial cap: keep at most TUTORIAL_LIMIT artworks per
+// CREATE player by retiring that player's oldest. sharedArtworks is in
+// arrival order, so the player's first entry is their oldest — another
+// player's pieces are never touched.
+function enforceTutorialLimit(participantId) {
+  const mine = [];
+
+  for (let i = 0; i < sharedArtworks.length; i++) {
+    const k = sharedArtworks[i];
+
+    if (
+      k.participantId === participantId &&
+      !k.erasing
+    ) {
+      mine.push(k);
+    }
+  }
+
+  while (mine.length > TUTORIAL_LIMIT) {
+    const oldest = mine.shift();
+    const index = sharedArtworks.indexOf(oldest);
+
+    if (index === -1) continue;
+
+    sharedArtworks.splice(index, 1);
+
+    // Silent: this is housekeeping, not a capture.
+    notifyArtworkRemoved(oldest, "tutorial-limit");
+  }
+}
+
+// ========================================
+// OPACITY
+// ========================================
+
+function smoothFade(t) {
+  const x = Math.max(
+    0,
+    Math.min(1, t)
+  );
+
+  return (
+    x * x *
+    (3 - 2 * x)
+  );
+}
+
+function getOpacity(k, now) {
+  const duration =
+    k.opacityFrom === 0 &&
+    k.opacityTo === 1
+      ? 650
+      : 850;
+
+  const progress =
+    smoothFade(
+      (
+        now -
+        k.transitionStartedAt
+      ) / duration
+    );
+
+  return (
+    k.opacityFrom +
+    (
+      k.opacityTo -
+      k.opacityFrom
+    ) * progress
+  );
+}
+
+// ========================================
+// CIRCULAR ARTWORK MOVEMENT
+// ========================================
+
+// Round 1's coordinated composition: every artwork takes a place on one
+// slowly rotating, breathing ring. Adding a piece re-flows the whole
+// arrangement, so the universe grows as an organism instead of
+// accumulating scattered objects. Coordinated with the shared beat.
+function compositionPosition(k, w, h, time) {
+  const shortest = Math.min(w, h);
+  const n = sharedArtworks.length;
+
+  let index = 0;
+  for (let i = 0; i < n; i++) {
+    if (sharedArtworks[i] === k) {
+      index = i;
+      break;
+    }
+  }
+
+  const beat = artBeatPhase(Date.now());
+
+  // Slow global rotation, plus a gentle expand/contract cycle.
+  const rotation = time * 0.00004;
+  const grow = 1 + Math.sin(time * 0.00012) * 0.1;
+  const pulse = 1 + Math.sin(beat * Math.PI * 2) * 0.035;
+
+  // Spread wider as the universe fills up, then settle.
+  const base = shortest * (0.16 + Math.min(0.14, n * 0.012));
+  const radius = base * grow * pulse;
+
+  const angle = (index / Math.max(1, n)) * Math.PI * 2 + rotation;
+
+  // A small personal drift so the ring reads as organic, not rigid.
+  const wobble =
+    Math.sin(time * 0.0004 + index * 1.7) * shortest * 0.018;
+
+  let px = w / 2 + Math.cos(angle) * radius +
+    Math.cos(angle + Math.PI / 2) * wobble;
+  let py = h / 2 + Math.sin(angle) * radius +
+    Math.sin(angle + Math.PI / 2) * wobble;
+
+  // Player steering: the composition follows the CREATE player who owns
+  // this piece instead of ignoring them, so the shared screen and the
+  // phone respond to the same gesture. Clamped so a full-lock tilt
+  // cannot push a piece off the screen.
+  const steer = participantSteer.get(k.participantId);
+
+  if (steer) {
+    px += steer.x * shortest * STEER_GAIN;
+    py += steer.y * shortest * STEER_GAIN;
+  }
+
+  const margin = shortest * 0.10;
+  px = Math.max(margin, Math.min(w - margin, px));
+  py = Math.max(margin, Math.min(h - margin, py));
+
+  return { x: px, y: py };
+}
+
+function getArtworkPosition(
+  k,
+  w,
+  h,
+  time
+) {
+  // Round 2, three kinds of position:
+  //   • on one of the 20 outer places — follows that place's drift;
+  //   • carried over from Round 1 — a fixed spot in the inner spiral,
+  //     decided once at the transition;
+  //   • a new piece still waiting — the last position the phone sent.
+  // Every path returns pixels.
+  if (currentRound === 2) {
+    if (k.slotIndex != null) {
+      const p = slotPosition(k.slotIndex);
+      return { x: p.x * w, y: p.y * h };
+    }
+
+    // A piece still waiting for a place keeps the position its player
+    // sent, but is held inside the band the interface leaves free — so
+    // it can never drift behind the scoreboard or the volume controls,
+    // however its player steers it.
+    const shortest = Math.min(w, h);
+    const r = artworkRadiusFraction(k) * shortest;
+    const band = compositionBand();
+
+    return {
+      x: Math.max(r, Math.min(w - r, k.x * w)),
+      y: Math.max(
+        band.top + r,
+        Math.min(band.bottom - r, k.y * h)
+      )
+    };
+  }
+
+  // Round 1: one coordinated composition, not scattered pieces.
+  if (sharedArtworks.length > 0) {
+    return compositionPosition(k, w, h, time);
+  }
+
+  const angle =
+    (
+      time -
+      k.createdAt
+    ) *
+    k.orbitSpeed *
+    k.orbitDirection +
+    k.orbitPhase;
+
+  const orbitRadius =
+    k.orbitRadius *
+    Math.min(w, h);
+
+  return {
+    x:
+      k.x * w +
+      Math.cos(angle) *
+      orbitRadius,
+
+    y:
+      k.y * h +
+      Math.sin(angle) *
+      orbitRadius
+  };
+}
+
+// ========================================
+// RECEIVE DISRUPT
+// ========================================
+
+function fragmentKey(
+  participantId,
+  id
+) {
+  return (
+    participantId +
+    ":" +
+    id
+  );
+}
+
+function receiveDisrupt(data) {
+  if (
+    gamePhase !== "playing"
+  ) {
+    return;
+  }
+
+  if (
+    data.player !== 2
+  ) {
+    return;
+  }
+
+  if (
+    data.roundId != null &&
+    data.roundId !== roundId
+  ) {
+    return;
+  }
+
+  const participantId =
+    data.participantId;
+
+  if (
+    typeof participantId !==
+      "string" ||
+    !participantId
+  ) {
+    return;
+  }
+
+  if (
+    typeof data.nickname === "string" &&
+    data.nickname
+  ) {
+    nicknames.set(participantId, data.nickname);
+  }
+
+  if (
+    !Array.isArray(
+      data.fragments
+    )
+  ) {
+    return;
+  }
+
+  const now =
+    performance.now();
+
+  let player =
+    disruptPlayers.get(
+      participantId
+    );
+
+  if (!player) {
+    player = new Map();
+
+    disruptPlayers.set(
+      participantId,
+      player
+    );
+  }
+
+  const incomingIds =
+    new Set();
+
+  for (
+    const f of data.fragments
+  ) {
+    if (!f) {
+      continue;
+    }
+
+    const id =
+      Number(f.id);
+
+    if (
+      !Number.isFinite(id) ||
+      !Number.isFinite(f.x) ||
+      !Number.isFinite(f.y) ||
+      !Number.isFinite(f.size) ||
+      !Number.isFinite(
+        f.remainingMs
+      )
+    ) {
+      continue;
+    }
+
+    const key =
+      fragmentKey(
+        participantId,
+        id
+      );
+
+    if (
+      spentFragments.has(key)
+    ) {
+      continue;
+    }
+
+    const remaining =
+      Math.max(
+        0,
+        Math.min(
+          10000,
+          f.remainingMs
+        )
+      );
+
+    if (
+      remaining <= 0
+    ) {
+      player.delete(id);
+      continue;
+    }
+
+    incomingIds.add(id);
+
+    const previous =
+      player.get(id);
+
+    player.set(id, {
+      id,
+      participantId,
+
+      x: Math.max(
+        0,
+        Math.min(1, f.x)
+      ),
+
+      y: Math.max(
+        0,
+        Math.min(1, f.y)
+      ),
+
+      size: Math.max(
+        .005,
+        Math.min(
+          .25,
+          f.size
+        )
+      ),
+
+      rotation:
+        Number.isFinite(
+          f.rotation
+        )
+          ? f.rotation
+          : 0,
+
+      color:
+        Array.isArray(f.color) &&
+        f.color.length >= 3
+          ? f.color
+              .slice(0, 3)
+              .map(
+                v => Math.max(
+                  0,
+                  Math.min(
+                    255,
+                    Number(v) || 0
+                  )
+                )
+              )
+          : [199,180,219],
+
+      shape:
+        Number.isFinite(
+          f.shape
+        )
+          ? Math.floor(
+              f.shape
+            ) % 4
+          : 0,
+
+      expiresAt:
+        now + remaining,
+
+      firstSeen:
+        previous
+          ? previous.firstSeen
+          : now,
+
+      lastSeen: now
+    });
+  }
+
+  // The phone sends its
+  // complete fragment list.
+  for (
+    const id of
+    player.keys()
+  ) {
+    if (
+      !incomingIds.has(id)
+    ) {
+      player.delete(id);
+    }
+  }
+}
+
+// ========================================
+// ARTWORK REMOVAL EVENT
+// ========================================
+
+function notifyArtworkRemoved(
+  artwork,
+  reason = "collision"
+) {
+  // Only a DISRUPT hit is a destruction, and after Stage 5.2 it is the
+  // only way an artwork leaves the shared universe.
+  if (reason === "collision") {
+    playStardustCapture();
+  }
+
+  emitGame("artwork-erased", {
+    roundId,
+
+    artworkId:
+      artwork.artworkId,
+
+    participantId:
+      artwork.participantId,
+
+    reason,
+
+    dissolveMs: 300
+  });
+}
+
+// ========================================
+// COLLISION DETECTION
+// ========================================
+
+function checkCollisions(time) {
+  if (
+    gamePhase !== "playing"
+  ) {
+    return;
+  }
+
+  const w =
+    shared.clientWidth;
+
+  const h =
+    shared.clientHeight;
+
+  if (
+    w <= 0 ||
+    h <= 0 ||
+    sharedArtworks.length === 0
+  ) {
+    return;
+  }
+
+  const shortest =
+    Math.min(w, h);
+
+  // Round 1 is a peaceful universe: a comet may drift up and touch an
+  // artwork and is answered with a sparkle and a soft musical note,
+  // but nothing is ever captured or destroyed.
+  const peaceful = currentRound !== 2;
+
+  // Stage 6: while this pass runs nothing is removed, so every
+  // fragment records the artwork it actually reached against one
+  // shared snapshot of survivors. Two comets arriving together both
+  // aim honestly instead of inheriting a neighbour from array order.
+  const claims = [];
+
+  for (
+    const [
+      participantId,
+      player
+    ] of disruptPlayers
+  ) {
+    for (
+      const [id, f]
+      of player
+    ) {
+      if (
+        time >= f.expiresAt
+      ) {
+        player.delete(id);
+        continue;
+      }
+
+      const key =
+        fragmentKey(
+          participantId,
+          id
+        );
+
+      if (
+        spentFragments.has(key)
+      ) {
+        player.delete(id);
+        continue;
+      }
+
+      const fx =
+        f.x * w;
+
+      const fy =
+        f.y * h;
+
+      const fragmentRadius =
+        f.size *
+        shortest *
+        .23;
+
+      let hitIndex = -1;
+
+      // An artwork carried over from Round 1 lives in the inner spiral
+      // and is protected: a comet may touch it (the same gentle sparkle
+      // as Round 1) but it is never a capture target.
+      let protectedIndex = -1;
+
+      // Stage 5.3: how close the winner actually was to the impact
+      // point. The old loop took the first match it found scanning
+      // from the end of the array, so on a full ring it could capture
+      // a neighbour purely because of array order.
+      let nearestDistance = Infinity;
+
+      for (
+        let i =
+          sharedArtworks.length - 1;
+
+        i >= 0;
+
+        i--
+      ) {
+        const k =
+          sharedArtworks[i];
+
+        // Brief protection against
+        // accidental instant hits.
+        if (
+          time -
+          k.createdAt <
+          GAME.spawnProtectionMs
+        ) {
+          continue;
+        }
+
+        const position =
+          getArtworkPosition(
+            k,
+            w,
+            h,
+            time
+          );
+
+        const dx =
+          fx - position.x;
+
+        const dy =
+          fy - position.y;
+
+        const distance =
+          Math.hypot(
+            dx,
+            dy
+          );
+
+        const artworkRadius =
+          k.radius *
+          shortest *
+          .82;
+
+        // The reach is unchanged, so forgiving mobile steering still
+        // works — only which piece inside that reach wins has changed:
+        // the one nearest the actual collision point.
+        if (
+          distance <
+          artworkRadius +
+          fragmentRadius
+        ) {
+          // Protected: never a claim, only a touch.
+          if (k.preExisting === true) {
+            if (protectedIndex === -1) {
+              protectedIndex = i;
+            }
+
+            continue;
+          }
+
+          if (distance < nearestDistance) {
+            nearestDistance = distance;
+            hitIndex = i;
+          }
+        }
+      }
+
+      // Nothing claimable in reach. A protected piece may still be
+      // touched — but only so it sparkles back, never so it is taken.
+      const contactIndex =
+        hitIndex !== -1 ? hitIndex : protectedIndex;
+
+      if (contactIndex === -1) {
+        continue;
+      }
+
+      // ROUND 1 — HARMLESS CONTACT
+      // Also the answer to touching a protected artwork carried from
+      // Round 1 into Round 2: a gentle twinkle where the two meet and a
+      // quiet musical answer. The comet keeps drifting; the artwork
+      // keeps living.
+      if (
+        peaceful ||
+        (hitIndex === -1 && protectedIndex !== -1)
+      ) {
+        const contactKey =
+          participantId + ":" + id;
+
+        const lastTouch =
+          cometContactAt.get(contactKey) || 0;
+
+        // Cooldown so a comet resting on one piece cannot machine-gun
+        // it with sparkles and sound.
+        if (time - lastTouch < 550) {
+          continue;
+        }
+
+        cometContactAt.set(contactKey, time);
+
+        const touched = sharedArtworks[contactIndex];
+        const spot = getArtworkPosition(
+          touched,
+          w,
+          h,
+          time
+        );
+
+        spawnSparkle(
+          (fx + spot.x) / 2,
+          (fy + spot.y) / 2,
+          touched.colors[0],
+          time
+        );
+
+        playContactTone();
+
+        continue;
+      }
+
+      // ROUND 2 — record the claim; resolution happens once every
+      // fragment in this update has been measured. The artwork's id is
+      // captured here, while the snapshot is still intact, because
+      // removals later in this update shift the array indices.
+      claims.push({
+        participantId,
+        id,
+        key,
+        player,
+        targetIndex: hitIndex,
+        artworkId: sharedArtworks[hitIndex].artworkId,
+        distance: nearestDistance,
+        fx,
+        fy,
+        color: f.color
+      });
+    }
+  }
+
+  if (!claims.length) {
+    return;
+  }
+
+  // Resolve contested targets nearest-first, so the comet that
+  // actually made contact is the one credited with the capture.
+  claims.sort(function (a, b) {
+    return a.distance - b.distance;
+  });
+
+  const takenThisUpdate = new Set();
+  const captures = [];
+  const denials = [];
+
+  for (let i = 0; i < claims.length; i++) {
+    const claim = claims[i];
+    const artworkId = claim.artworkId;
+
+    if (takenThisUpdate.has(artworkId)) {
+      denials.push(claim);
+      continue;
+    }
+
+    takenThisUpdate.add(artworkId);
+    captures.push(claim);
+  }
+
+  // The losing comets are spent with a harmless puff — never with a
+  // neighbouring artwork.
+  for (let i = 0; i < denials.length; i++) {
+    const claim = denials[i];
+
+    spentFragments.add(claim.key);
+    claim.player.delete(claim.id);
+
+    spawnDenial(claim.fx, claim.fy, claim.color, time);
+
+    emitGame("fragment-hit", {
+      roundId,
+      participantId: claim.participantId,
+      fragmentId: claim.id,
+      artworkId: null,
+      denied: true
+    });
+  }
+
+  // Apply captures by artworkId rather than index: removals during
+  // this loop would otherwise shift the positions other claims point
+  // at.
+  for (let i = 0; i < captures.length; i++) {
+    const claim = captures[i];
+
+    const index = sharedArtworks.findIndex(
+      function (k) {
+        return k.artworkId === claim.artworkId;
+      }
+    );
+
+    if (index === -1) {
+      continue;
+    }
+
+    const removed = sharedArtworks.splice(index, 1)[0];
+
+    spentFragments.add(claim.key);
+    claim.player.delete(claim.id);
+
+    totalHits++;
+
+    // Cumulative, unique capture point for DISRUPT (E1/E5).
+    recordCapture(removed, claim.participantId);
+
+    // Tell CREATE which artwork disappeared.
+    notifyArtworkRemoved(removed, "collision");
+
+    // Beautiful stardust where the capture happened.
+    spawnStardust(claim.fx, claim.fy, removed.colors[0], time);
+
+    // Tell DISRUPT which fragment was consumed.
+    emitGame("fragment-hit", {
+      roundId,
+      participantId: claim.participantId,
+      fragmentId: claim.id,
+      artworkId: removed.artworkId
+    });
+
+    // Recovery starts when CREATE has no artwork.
+    if (sharedArtworks.length === 0) {
+      beginRecovery();
+    }
+
+    sendGameState();
+  }
+}
+
+// ========================================
+// CREATE RECOVERY
+// ========================================
+
+function beginRecovery() {
+  if (
+    gamePhase !== "playing"
+  ) {
+    return;
+  }
+
+  // Practice rounds never run the recovery rule.
+  if (isPracticeRound()) {
+    return;
+  }
+
+  if (
+    recoveryEndsAt > 0
+  ) {
+    return;
+  }
+
+  recoveryEndsAt =
+    Date.now() +
+    GAME.recoveryMs;
+
+  recoveryStarted = true;
+
+  sendGameState();
+}
+
+function updateRecovery(now) {
+  // The recovery rule was removed for the final version (E6): Round 2
+  // is decided purely by the score, so CREATE can never lose on a
+  // countdown. Keep the HUD hidden and never fire a winner from here.
+  recoveryEndsAt = 0;
+  recoveryStarted = false;
+
+  if (recoveryMessage.style.display !== "none") {
+    recoveryMessage.style.display = "none";
+  }
+}
+
+// ========================================
+// WINNER
+// ========================================
+
+function finishGame(winner) {
+  if (
+    gamePhase === "finished"
+  ) {
+    return;
+  }
+
+  gamePhase = "finished";
+
+  gameWinner = winner;
+
+  // Distinct endings for each side, so the win is heard as well as
+  // seen.
+  playVictoryTone(winner);
+
+  recoveryEndsAt = 0;
+
+  recoveryMessage.style.display =
+    "none";
+
+  countdownOverlay.style.display =
+    "none";
+
+  if (
+    winner === "create"
+  ) {
+    endTitle.textContent =
+      "Creation Prevails";
+
+    endSubtitle.textContent =
+      "Creation is vulnerable, but creativity is continuous.";
+
+    endSymbol.textContent =
+      "✦";
+
+  } else {
+    endTitle.textContent =
+      "All Artworks Erased";
+
+    endSubtitle.textContent =
+      "Keep creating. We never stop.";
+
+    endSymbol.textContent =
+      "◇";
+  }
+
+  endOverlay.style.display =
+    "flex";
+
+  emitGame("game-over", {
+    roundId,
+    winner,
+
+    artworkCount:
+      sharedArtworks.length,
+
+    totalHits
+  });
+}
+
+// ========================================
+// GAME TIMER
+// ========================================
+
+function updateGame(now) {
+  if (
+    gamePhase === "countdown"
+  ) {
+    const remaining =
+      countdownEndsAt - now;
+
+    if (
+      remaining <= 0
+    ) {
+      countdownNumber.textContent =
+        "GO!";
+
+      startRound();
+      return;
+    }
+
+    const number =
+      Math.max(
+        1,
+        Math.ceil(
+          remaining / 1000
+        )
+      );
+
+    countdownNumber.textContent =
+      number;
+
+    lastCountdownShown =
+      number;
+
+    return;
+  }
+
+  if (
+    gamePhase !== "playing"
+  ) {
+    return;
+  }
+
+  const remaining =
+    Math.max(
+      0,
+      roundEndsAt - now
+    );
+
+  // Round 1 counts down. Round 2 has no time limit (E2), so it shows
+  // the score instead of a clock.
+  if (isPracticeRound()) {
+    timerElement.textContent =
+      "00:" +
+      String(
+        Math.ceil(
+          remaining / 1000
+        )
+      ).padStart(2, "0");
+  }
+
+  // A practice round always runs its full length and moves on without a
+  // winner. Round 2 never ends on the clock — only the score decides.
+  if (
+    isPracticeRound() &&
+    remaining <= 0
+  ) {
+    advanceRound();
+    return;
+  }
+
+  // Round 2 keeps its 20 places alive: every place drifts on its own
+  // phase inside slotPosition, so there is no shared angle to advance.
+  if (currentRound === 2) {
+    tryAttachments();
+    updateScoreboard();
+  }
+
+  updateRecovery(now);
+
+  if (
+    gamePhase !== "playing"
+  ) {
+    return;
+  }
+
+  if (
+    now - lastStateSentAt >=
+    GAME.stateSendMs
+  ) {
+    sendGameState();
+  }
+}
+
+// ========================================
+// ROUND TRANSITION
+// ========================================
+
+// End of Round 1. No winner is declared and no result screen is shown.
+function advanceRound() {
+  currentRound = 2;
+
+  // Fades the black veil back out to the original light-grey
+  // background while the briefing is still on screen.
+  applyRoundTheme();
+
+  // Round 1's artworks carry into Round 2 as the protected inner
+  // spiral: still visible, never capturable, never scoring. Nothing is
+  // cleared here any more.
+  placeCarriedArtworksInSpiral();
+
+  showRoundBriefing();
+}
+
+// Five-second briefing that states Round 2's objectives before the
+// existing three-second countdown runs. The display owns this timer and
+// the phones hide their panels when game-countdown arrives, so both
+// sides stay on one clock with no drift.
+function showRoundBriefing() {
+  gamePhase = "briefing";
+
+  briefingTitle.textContent =
+    ROUNDS[currentRound].label;
+
+  briefingOverlay.style.display =
+    "flex";
+
+  emitGame("round-briefing", {
+    roundId,
+
+    roundNumber: currentRound,
+
+    briefingMs: GAME.briefingMs
+  });
+
+  briefingTimer = setTimeout(() => {
+    briefingTimer = null;
+
+    // A Reset during the briefing must not start a countdown.
+    if (gamePhase !== "briefing") {
+      return;
+    }
+
+    briefingOverlay.style.display =
+      "none";
+
+    startCountdown();
+  }, GAME.briefingMs);
+}
+
+// ========================================
+// CLEAR AND RESET
+// ========================================
+
+function clearRoundArtwork() {
+  sharedArtworks = [];
+
+  disruptPlayers.clear();
+
+  spentFragments.clear();
+
+  nextArtworkId = 1;
+
+  totalHits = 0;
+}
+
+function resetGame() {
+  emitGame("game-reset", {
+    roundId
+  });
+
+  gamePhase = "lobby";
+
+  // Back to a fresh session: the next game starts at Round 1.
+  currentRound = 1;
+
+  applyRoundTheme();
+
+  roundId = null;
+
+  countdownEndsAt = 0;
+  roundEndsAt = 0;
+  roundStartedAt = 0;
+  recoveryEndsAt = 0;
+
+  recoveryStarted = false;
+
+  gameWinner = null;
+
+  lastCountdownShown = null;
+
+  // Fresh session: scores, unique-id sets and the ring all start over.
+  createScore = 0;
+  disruptScore = 0;
+  scoredArtworkIds.clear();
+  capturedArtworkIds.clear();
+  attachmentLog.length = 0;
+  captureLog.length = 0;
+  slotCapacity = 0;
+  innerArtworkRadius = 0;
+  innerLayerRadii = [];
+  beatEpoch = 0;
+
+  updateScoreboard();
+
+  readyPlayers.clear();
+
+  clearRoundArtwork();
+
+  document.body.classList.remove(
+    "playing"
+  );
+
+  // A Reset during the briefing must cancel the pending countdown.
+  if (briefingTimer !== null) {
+    clearTimeout(briefingTimer);
+    briefingTimer = null;
+  }
+
+  briefingOverlay.style.display =
+    "none";
+
+  countdownOverlay.style.display =
+    "none";
+
+  recoveryMessage.style.display =
+    "none";
+
+  endOverlay.style.display =
+    "none";
+
+  timerElement.textContent =
+    "00:30";
+
+  updateLobbyStatus();
+
+  resizeAll();
+}
+
+// ========================================
+// CANVAS RESIZE
+// ========================================
+
+function resizeCanvas2D(
+  canvas,
+  ctx
+) {
+  const rect =
+    canvas.getBoundingClientRect();
+
+  const dpr =
+    Math.min(
+      window.devicePixelRatio || 1,
+      2
+    );
+
+  canvas.width =
+    Math.round(
+      rect.width * dpr
+    );
+
+  canvas.height =
+    Math.round(
+      rect.height * dpr
+    );
+
+  ctx.setTransform(
+    dpr,
+    0,
+    0,
+    dpr,
+    0,
+    0
+  );
+}
+
+function resizeAll() {
+  resizeCanvas2D(
+    preview,
+    pctx
+  );
+
+  resizeCanvas2D(
+    shared,
+    sctx
+  );
+}
+
+// ========================================
+// WELCOME PARTICLES
+// ========================================
+
+function createParticles() {
+  particles = [];
+
+  for (
+    let i = 0;
+    i < 850;
+    i++
+  ) {
+    const angle =
+      Math.random() *
+      Math.PI * 2;
+
+    const radius =
+      Math.sqrt(
+        Math.random()
+      );
+
+    particles.push({
+      angle,
+      radius,
+
+      size:
+        1 +
+        Math.random() * 5,
+
+      speed:
+        (
+          Math.random() - .5
+        ) * .0005,
+
+      color:
+        colors[
+          Math.floor(
+            Math.random() *
+            colors.length
+          )
+        ],
+
+      phase:
+        Math.random() *
+        Math.PI * 2
+    });
+  }
+}
+
+function drawPreview(time) {
+  const w =
+    preview.clientWidth;
+
+  const h =
+    preview.clientHeight;
+
+  pctx.clearRect(
+    0,
+    0,
+    w,
+    h
+  );
+
+  const cx =
+    w / 2;
+
+  const cy =
+    h / 2;
+
+  const scale =
+    Math.min(w, h) * .38;
+
+  const glow =
+    pctx.createRadialGradient(
+      cx,
+      cy,
+      0,
+
+      cx,
+      cy,
+      scale * 1.4
+    );
+
+  glow.addColorStop(
+    0,
+    "rgba(235,197,188,.48)"
+  );
+
+  glow.addColorStop(
+    .6,
+    "rgba(196,185,212,.18)"
+  );
+
+  glow.addColorStop(
+    1,
+    "rgba(196,185,212,0)"
+  );
+
+  pctx.fillStyle =
+    glow;
+
+  pctx.beginPath();
+
+  pctx.arc(
+    cx,
+    cy,
+    scale * 1.4,
+    0,
+    Math.PI * 2
+  );
+
+  pctx.fill();
+
+  for (
+    const p of particles
+  ) {
+    const a =
+      p.angle +
+      time * p.speed;
+
+    const r =
+      p.radius * scale;
+
+    const x =
+      cx +
+      Math.cos(a) * r;
+
+    const y =
+      cy +
+      Math.sin(a) *
+      r * .85;
+
+    const breathe =
+      1 +
+      Math.sin(
+        time * .0008 +
+        p.phase
+      ) * .15;
+
+    pctx.save();
+
+    pctx.translate(x, y);
+
+    pctx.rotate(
+      a +
+      time * .00008
+    );
+
+    pctx.globalAlpha =
+      .35 +
+      p.radius * .55;
+
+    pctx.fillStyle =
+      p.color;
+
+    pctx.fillRect(
+      -p.size / 2,
+      -p.size / 2,
+
+      p.size * breathe,
+
+      p.size *
+      1.6 *
+      breathe
+    );
+
+    pctx.restore();
+  }
+}
+
+// ========================================
+// COLOUR HELPERS
+// ========================================
+
+function rgba(c, alpha) {
+  return (
+    "rgba(" +
+    c[0] + "," +
+    c[1] + "," +
+    c[2] + "," +
+    Math.max(
+      0,
+      Math.min(1, alpha)
+    ) +
+    ")"
+  );
+}
+
+// ========================================
+// KALEIDOSCOPE GLASS SHAPES
+// ========================================
+
+function drawGlassFragment(
+  ctx,
+  type,
+  s,
+  c,
+  opacity
+) {
+  ctx.fillStyle =
+    rgba(
+      c,
+      .49 * opacity
+    );
+
+  ctx.strokeStyle =
+    rgba(
+      c.map(
+        v => Math.min(
+          255,
+          v + 25
+        )
+      ),
+
+      .57 * opacity
+    );
+
+  ctx.lineWidth = .7;
+
+  ctx.beginPath();
+
+  if (
+    type === 0
+  ) {
+    ctx.moveTo(
+      -s * .5,
+      -s * .1
+    );
+
+    ctx.lineTo(
+      -s * .15,
+      -s * .45
+    );
+
+    ctx.lineTo(
+      s * .48,
+      -s * .18
+    );
+
+    ctx.lineTo(
+      s * .3,
+      s * .38
+    );
+
+    ctx.lineTo(
+      -s * .3,
+      s * .28
+    );
+
+    ctx.closePath();
+
+  } else if (
+    type === 1
+  ) {
+    ctx.rect(
+      -s * .45,
+      -s * .25,
+      s * .9,
+      s * .5
+    );
+
+  } else if (
+    type === 2
+  ) {
+    ctx.moveTo(
+      -s * .45,
+      s * .3
+    );
+
+    ctx.lineTo(
+      0,
+      -s * .48
+    );
+
+    ctx.lineTo(
+      s * .45,
+      s * .3
+    );
+
+    ctx.closePath();
+
+  } else {
+    ctx.arc(
+      0,
+      0,
+      s * .35,
+      0,
+      Math.PI * 2
+    );
+  }
+
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle =
+    rgba(
+      [255,255,255],
+      .22 * opacity
+    );
+
+  ctx.beginPath();
+
+  ctx.arc(
+    -s * .12,
+    -s * .12,
+
+    s * .07,
+
+    0,
+    Math.PI * 2
+  );
+
+  ctx.fill();
+}
+
+function drawFragmentGroup(
+  ctx,
+  k,
+  radius,
+  opacity,
+  time
+) {
+  for (
+    const f of k.fragments
+  ) {
+    ctx.save();
+
+    const drift =
+      Math.sin(
+        time * .005 +
+        f.phase
+      ) *
+      radius * .02;
+
+    ctx.translate(
+      radius *
+      f.distance +
+      drift,
+
+      radius *
+      f.offset
+    );
+
+    ctx.rotate(
+      f.rotation +
+      Math.sin(
+        time * .002 +
+        f.phase
+      ) * .06
+    );
+
+    const size =
+      radius * f.size;
+
+    const c =
+      k.colors[
+        f.colorIndex
+      ];
+
+    if (c) {
+      drawGlassFragment(
+        ctx,
+        f.type,
+        size,
+        c,
+        opacity
+      );
+    }
+
+    ctx.restore();
+  }
+}
+
+// ========================================
+// DRAW KALEIDOSCOPE
+// ========================================
+
+// Superseded by the shared renderer in artwork.js. Kept for reference
+// only — nothing calls it any more.
+function drawOneKaleidoscopeLegacy(
+  ctx,
+  k,
+  w,
+  h,
+  time,
+  opacity
+) {
+  const shortest =
+    Math.min(w, h);
+
+  const radius =
+    k.radius * shortest;
+
+  const position =
+    getArtworkPosition(
+      k,
+      w,
+      h,
+      time
+    );
+
+  const x =
+    position.x;
+
+  const y =
+    position.y;
+
+  // Convert milliseconds to
+  // approximately 60 FPS frames.
+  // This keeps breathing gentle.
+  const frameTime =
+    time / 16.667;
+
+  const breathing =
+    1 +
+    Math.sin(
+      frameTime *
+      (
+        Number.isFinite(
+          k.breathSpeed
+        )
+          ? k.breathSpeed
+          : .02
+      ) +
+      (
+        k.phase || 0
+      )
+    ) * .035;
+
+  ctx.save();
+
+  ctx.translate(x, y);
+
+  ctx.scale(
+    breathing,
+    breathing
+  );
+
+  ctx.rotate(
+    k.rotationNow
+  );
+
+  ctx.fillStyle =
+    rgba(
+      k.colors[0],
+      .047 * opacity
+    );
+
+  ctx.beginPath();
+
+  ctx.arc(
+    0,
+    0,
+
+    radius * 1.125,
+
+    0,
+    Math.PI * 2
+  );
+
+  ctx.fill();
+
+  for (
+    let section = 0;
+    section < k.sections;
+    section++
+  ) {
+    ctx.save();
+
+    ctx.rotate(
+      section *
+      Math.PI * 2 /
+      k.sections
+    );
+
+    drawFragmentGroup(
+      ctx,
+      k,
+      radius,
+      opacity,
+      frameTime
+    );
+
+    ctx.scale(1, -1);
+
+    drawFragmentGroup(
+      ctx,
+      k,
+      radius,
+      opacity,
+      frameTime
+    );
+
+    ctx.restore();
+  }
+
+  ctx.strokeStyle =
+    rgba(
+      k.colors[1],
+      .275 * opacity
+    );
+
+  ctx.lineWidth = .8;
+
+  ctx.beginPath();
+
+  ctx.arc(
+    0,
+    0,
+
+    radius * .125,
+
+    0,
+    Math.PI * 2
+  );
+
+  ctx.stroke();
+
+  ctx.fillStyle =
+    rgba(
+      [255,255,255],
+      .7 * opacity
+    );
+
+  ctx.beginPath();
+
+  ctx.arc(
+    0,
+    0,
+
+    radius * .03,
+
+    0,
+    Math.PI * 2
+  );
+
+  ctx.fill();
+
+  // Owner's nickname at the centre of their artwork. Counter-rotated so
+  // it stays upright while the artwork spins, and strictly proportional
+  // to the artwork so the label always belongs to its piece.
+  const label =
+    k.nickname || nicknameFor(k.participantId);
+
+  if (label) {
+    ctx.save();
+
+    ctx.rotate(-k.rotationNow);
+
+    paintNickname(
+      ctx,
+      label,
+      0,
+      radius * 0.30,
+      radius * nicknameScale(),
+      "middle",
+      opacity
+    );
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+// Radius of an artwork as a fraction of the short screen edge — the
+// single rule that decides how large a piece looks. Both the display's
+// renderer and the artwork-positions stream use it, so a phone draws
+// exactly the proportions the audience sees: a small piece in the
+// inner spiral stays small there too, instead of being drawn at the
+// phone's own full size.
+function artworkRadiusFraction(k) {
+  const w = shared.clientWidth;
+  const h = shared.clientHeight;
+  const shortest = Math.min(w, h);
+
+  if (shortest <= 0) return k.radius;
+
+  const spacingFrac =
+    slotCapacity > 0
+      ? ringSpacingPx(w, h) / shortest
+      : Infinity;
+
+  // A carried piece keeps the one size its three inner layers were laid
+  // out for, on every screen.
+  if (k.preExisting && innerArtworkRadius > 0) {
+    return innerArtworkRadius / shortest;
+  }
+
+  // Every other piece in Round 2 — whether it holds one of the 20
+  // places or is still waiting for one — grows to the ring's spacing.
+  // That is what makes the new creations the dominant family: a
+  // waiting piece is the same size as the place it is about to take,
+  // instead of ballooning to four times the size of everything around
+  // it. Round 1 has no ring, so its pieces keep their scooped size.
+  if (slotCapacity > 0) {
+    return Math.min(
+      k.radius * ATTACHED_SCALE,
+      spacingFrac * ATTACHED_MAX_FRACTION
+    );
+  }
+
+  return k.radius;
+}
+
+// Draws one artwork using the shared renderer, then the owner's
+// nickname on top — upright, and in whichever colour suits the round.
+function drawOneKaleidoscope(
+  ctx,
+  k,
+  w,
+  h,
+  time,
+  opacity
+) {
+  const position = getArtworkPosition(k, w, h, time);
+  const shortest = Math.min(w, h);
+
+  // Sizing hierarchy in Round 2:
+  //   • a piece on one of the 20 outer places grows to its spacing —
+  //     those are the large, dominant artworks;
+  //   • a piece carried over from Round 1 sits at the one size the
+  //     three inner layers were laid out for, always smaller than an
+  //     outer piece;
+  //   • a new piece that has not found a place yet keeps the size it
+  //     was scooped at.
+  // Collision detection is deliberately NOT scaled with this — see
+  // checkCollisions.
+  const radius =
+    artworkRadiusFraction(k) * shortest;
+
+  renderArtwork(
+    ctx,
+    k,
+    position.x,
+    position.y,
+    radius,
+    Date.now(),
+    {
+      opacity,
+      // Simplify the delicate detail once a piece gets small, so a
+      // reduced artwork keeps its recognisable form instead of turning
+      // into mush.
+      detail: radius < 48 ? 0.55 : 1,
+      glow: 1,
+
+      // A piece holding a place, or a settled piece from Round 1, is
+      // ATTACHED; a free one derives GUIDED from its own movement.
+      state:
+        k.slotIndex != null || k.preExisting
+          ? "attached"
+          : undefined
+    }
+  );
+
+  const label =
+    k.nickname || nicknameFor(k.participantId);
+
+  if (label) {
+    ctx.save();
+
+    ctx.translate(position.x, position.y);
+
+    // Proportional: the name is a fixed multiple of the piece's radius
+    // (see NICKNAME_SCALE_R1/R2) and paintNickname strokes its outline
+    // at 30% of that size, so a name always belongs to the artwork it
+    // labels — a large outer piece carries a large name, a small inner
+    // piece a small one. No floor: nothing fudges two sizes to the same
+    // text, which is what made names unreadable in the other direction.
+    paintNickname(
+      ctx,
+      label,
+      0,
+      radius * 0.30,
+      radius * nicknameScale(),
+      "middle",
+      opacity
+    );
+
+    ctx.restore();
+  }
+}
+
+// ========================================
+// COMET HELPERS — motion, identity, approach
+// ========================================
+
+// Smoothed heading and comet identity both live in comet.js, so the
+// phone and the display ease direction the same way.
+
+// 0..1 how close a comet is to the nearest artwork. Takes pixel
+// coordinates, the same space the comet draws in. Drives the approach
+// glow in Round 2 and nothing at all in Round 1.
+function cometProximity(px, py, w, h) {
+  const shortest = Math.min(w, h);
+  let best = Infinity;
+
+  for (let i = 0; i < sharedArtworks.length; i++) {
+    const k = sharedArtworks[i];
+    const p = getArtworkPosition(k, w, h, performance.now());
+    const dx = p.x - px;
+    const dy = p.y - py;
+    const d = Math.sqrt(dx * dx + dy * dy);
+
+    if (d < best) best = d;
+  }
+
+  const reach = shortest * 0.28;
+
+  if (best >= reach) return 0;
+
+  return 1 - best / reach;
+}
+
+// ========================================
+// VISUAL EFFECTS — stardust, sparkles, puffs
+// ========================================
+
+// Short-lived particles drawn over the shared canvas. Bounded so a
+// long round cannot grow this without limit.
+const visualEffects = [];
+const MAX_EFFECTS = 90;
+
+function spawnEffect(type, x, y, colour, now, seed) {
+  if (visualEffects.length >= MAX_EFFECTS) {
+    visualEffects.splice(0, visualEffects.length - MAX_EFFECTS + 1);
+  }
+
+  visualEffects.push({
+    type: type,
+    x: x,
+    y: y,
+    colour: colour || [255, 255, 255],
+    born: now,
+    life: type === "stardust" ? 1150 : 700,
+    seed: seed == null ? Math.random() * 1000 : seed
+  });
+}
+
+// Stardust: the beautiful capture bloom — a slow ring of motes
+// unfurling outward with a soft luminous heart.
+function spawnStardust(x, y, colour, now) {
+  spawnEffect("stardust", x, y, colour, now);
+}
+
+// Gentle Round 1 contact: a small quiet twinkle, never a destruction.
+function spawnSparkle(x, y, colour, now) {
+  spawnEffect("sparkle", x, y, colour, now);
+}
+
+// The harmless puff when a comet's intended target was already taken
+// by another comet in the same update.
+function spawnDenial(x, y, colour, now) {
+  spawnEffect("denial", x, y, colour, now);
+}
+
+function updateVisualEffects(now) {
+  for (let i = visualEffects.length - 1; i >= 0; i--) {
+    if (now - visualEffects[i].born >= visualEffects[i].life) {
+      visualEffects.splice(i, 1);
+    }
+  }
+}
+
+function drawVisualEffects(ctx, now) {
+  for (let i = 0; i < visualEffects.length; i++) {
+    const e = visualEffects[i];
+    const t = (now - e.born) / e.life;
+
+    if (t < 0 || t >= 1) continue;
+
+    const c = e.colour;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+
+    if (e.type === "stardust") {
+      // Expanding motes with a soft heart that blooms then settles.
+      const spread = 1 - Math.pow(1 - t, 3);
+      const count = 14;
+
+      for (let m = 0; m < count; m++) {
+        const a = (m / count) * Math.PI * 2 + e.seed;
+        const r = 8 + spread * 62 + (m % 3) * 7;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        const fade = Math.sin(Math.PI * Math.min(1, t * 1.15)) * 0.85;
+        const mr = 5 + (m % 4) * 2.4;
+
+        const g = ctx.createRadialGradient(px, py, 0, px, py, mr);
+        g.addColorStop(0, rgba(c, 0.7 * fade));
+        g.addColorStop(0.4, rgba(c, 0.28 * fade));
+        g.addColorStop(1, rgba(c, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, mr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const heart = ctx.createRadialGradient(0, 0, 0, 0, 0, 46 * (1 - t * 0.4));
+      const beat = Math.sin(Math.PI * Math.min(1, t * 2));
+      heart.addColorStop(0, rgba([255, 255, 255], 0.55 * beat));
+      heart.addColorStop(0.3, rgba(c, 0.34 * beat));
+      heart.addColorStop(1, rgba(c, 0));
+      ctx.fillStyle = heart;
+      ctx.beginPath();
+      ctx.arc(0, 0, 46 * (1 - t * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Sparkle and denial: a small, quiet twinkle.
+      const fade = Math.sin(Math.PI * t);
+      const r = (e.type === "denial" ? 26 : 18) * (0.5 + t * 0.7);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, rgba([255, 255, 255], 0.5 * fade));
+      g.addColorStop(0.35, rgba(c, 0.32 * fade));
+      g.addColorStop(1, rgba(c, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+// ========================================
+// DRAW DISRUPT FRAGMENTS
+// ========================================
+
+function drawDisruptFragment(
+  ctx,
+  f,
+  w,
+  h,
+  time,
+  participantId
+) {
+  const remaining =
+    f.expiresAt - time;
+
+  if (
+    remaining <= 0
+  ) {
+    return;
+  }
+
+  const appear =
+    Math.max(
+      0,
+      Math.min(
+        1,
+        (
+          time -
+          f.firstSeen
+        ) / 200
+      )
+    );
+
+  const fadeOut =
+    Math.max(
+      0,
+      Math.min(
+        1,
+        remaining / 500
+      )
+    );
+
+  const opacity =
+    appear * fadeOut;
+
+  const x =
+    f.x * w;
+
+  const y =
+    f.y * h;
+
+  const s =
+    f.size *
+    Math.min(w, h) *
+    .65;
+
+  const c =
+    f.color;
+
+  // Smoothed heading, so the tail flows behind the comet even though
+  // positions only arrive in network packets rather than every frame.
+  const motion = cometMotionFor(
+    participantId + ":" + f.id,
+    x,
+    y,
+    time
+  );
+
+  const heading =
+    Math.atan2(motion.dy, motion.dx);
+
+  // How hard the comet is closing on an artwork. Round 2 comets lean
+  // in and brighten as they approach; Round 1 stays soft and curious.
+  const proximity =
+    currentRound === 2
+      ? cometProximity(x, y, w, h)
+      : 0;
+
+  const identity =
+    cometIdentityCached(participantId);
+
+  ctx.save();
+
+  ctx.translate(x, y);
+  ctx.rotate(heading);
+
+  // The body itself lives in comet.js, so the DISRUPT phone draws the
+  // same creature the audience is watching on the shared display.
+  const life = Math.max(0, Math.min(1, opacity));
+  const predator = currentRound === 2 ? proximity : 0;
+
+  drawCometBody(ctx, {
+    colour: c,
+    shape: identity.shape,
+    trail: identity.trail,
+    size: s,
+    time: time,
+    life: life,
+    predator: predator,
+    seed: f.id
+  });
+
+  // Owner's nickname just above their comet, counter-rotated so it
+  // stays readable while the comet spins.
+  const cometName =
+    participantId ? nicknameFor(participantId) : "";
+
+  if (cometName) {
+    ctx.save();
+
+    // Counter the comet's heading so the name always reads level,
+    // whichever way the creature is travelling.
+    ctx.rotate(-heading);
+
+    paintNickname(
+      ctx,
+      cometName,
+      0,
+      -s * 0.75,
+      Math.max(10, s * 0.30),
+      "bottom",
+      opacity
+    );
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+// ========================================
+// DRAW SHARED CANVAS
+// ========================================
+
+function drawShared(time) {
+  const w =
+    shared.clientWidth;
+
+  const h =
+    shared.clientHeight;
+
+  sctx.clearRect(
+    0,
+    0,
+    w,
+    h
+  );
+
+  // Collisions are authoritative
+  // only while the round runs.
+  if (
+    gamePhase === "playing"
+  ) {
+    checkCollisions(time);
+  }
+
+  // Empty places waiting on the shared ring, Round 2 only. Drawn before
+  // the artworks so a claimed place is covered by its artwork. The
+  // layer and ring guides go down first, for the same reason.
+  if (
+    currentRound === 2 &&
+    slotCapacity > 0
+  ) {
+    drawLayerGuides(sctx, w, h);
+    drawEmptySlots(sctx, w, h);
+  }
+
+  const count =
+    sharedArtworks.length;
+
+  for (
+    let i = 0;
+    i < count;
+    i++
+  ) {
+    const k =
+      sharedArtworks[i];
+
+    const opacity =
+      getOpacity(
+        k,
+        time
+      );
+
+    const age =
+      count - 1 - i;
+
+    const ageProgress =
+      Math.min(
+        1,
+        age / FADE_LAYERS
+      );
+
+    const speedMultiplier =
+      1 -
+      ageProgress * .8;
+
+    k.rotationNow +=
+      (
+        k.rotationSpeed ||
+        0
+      ) *
+      speedMultiplier;
+
+    drawOneKaleidoscope(
+      sctx,
+      k,
+      w,
+      h,
+      time,
+      opacity
+    );
+  }
+
+  // DISRUPT fragments remain
+  // visible even if CREATE
+  // artwork count is zero.
+  for (
+    const [participantId, player]
+    of disruptPlayers
+  ) {
+    for (
+      const [id, f]
+      of player
+    ) {
+      if (
+        time >= f.expiresAt
+      ) {
+        player.delete(id);
+        continue;
+      }
+
+      drawDisruptFragment(
+        sctx,
+        f,
+        w,
+        h,
+        time,
+        participantId
+      );
+    }
+  }
+
+  // Stardust blooms, contact twinkle and denial puffs sit above the
+  // universe so they read clearly over both rounds' backgrounds.
+  updateVisualEffects(time);
+  drawVisualEffects(sctx, time);
+}
+
+// ========================================
+// CONNECTION STATUS
+// ========================================
+
+function countActiveFragments(time) {
+  let count = 0;
+
+  for (
+    const player of
+    disruptPlayers.values()
+  ) {
+    for (
+      const f of
+      player.values()
+    ) {
+      if (
+        time < f.expiresAt
+      ) {
+        count++;
+      }
+    }
+  }
+
+  return count;
+}
+
+function updateConnectionStatus(time) {
+  if (
+    !isConnected()
+  ) {
+    statusElement.textContent =
+      "Waiting for Share connection";
+
+    return;
+  }
+
+  statusElement.textContent =
+    "Share connected · " +
+    sharedArtworks.length +
+    " artworks · " +
+    countActiveFragments(time) +
+    " fragments · " +
+    totalHits +
+    " hits";
+}
+
+// ========================================
+// MAIN ANIMATION
+// ========================================
+
+function animate(time) {
+  drawPreview(time);
+
+  const now =
+    Date.now();
+
+  updateGame(now);
+
+  // Round 1 heartbeat, pad and layer tones follow the shared beat.
+  updateSoundscape(now);
+
+  // Round 1's two-step tutorial prompt.
+  updateTutorial(now);
+
+  // Keep the phones' view of every artwork in step with this screen.
+  sendArtworkPositions();
+
+  if (
+    gamePhase !== "lobby"
+  ) {
+    drawShared(time);
+  }
+
+  updateConnectionStatus(time);
+
+  requestAnimationFrame(
+    animate
+  );
+}
+
+// ========================================
+// AUDIO
+// ========================================
+
+// Built and resumed inside the click handlers below, so audio only ever
+// starts from a real user gesture — the browser autoplay rule, and the
+// same approach the phones already use.
+let audioContext = null;
+
+// Everything routes through one gain node, so a single classroom- audible
+// master volume controls the whole soundscape.
+let masterGain = null;
+let masterVolume = 2.0;
+
+// Simultaneous voices are capped so a busy round cannot clip or
+// distort. Raised to 10 in Stage 6 so the layered capture and victory
+// arpeggios can breathe while still refusing to stack up.
+const MAX_VOICES = 10;
+let activeVoices = 0;
+
+function unlockGameAudio() {
+  try {
+    const AudioContextClass =
+      window.AudioContext ||
+      window.webkitAudioContext;
+
+    if (!AudioContextClass) {
+      return;
+    }
+
+    if (!audioContext) {
+      audioContext =
+        new AudioContextClass();
+
+      masterGain =
+        audioContext.createGain();
+
+      masterGain.gain.value = masterVolume;
+      masterGain.connect(audioContext.destination);
+    }
+
+    if (
+      audioContext.state === "suspended"
+    ) {
+      audioContext.resume();
+    }
+  } catch (error) {
+    console.warn(
+      "Audio unavailable:",
+      error
+    );
+  }
+}
+
+function playSoftNote(
+  frequency,
+  start,
+  duration,
+  volume
+) {
+  if (!audioContext || !masterGain) return;
+
+  // Voice limiting: when the mix is already busy, new notes are dropped
+  // rather than allowed to stack up and clip.
+  if (activeVoices >= MAX_VOICES) return;
+
+  if (
+    audioContext.state !== "running"
+  ) {
+    audioContext.resume();
+  }
+
+  const oscillator =
+    audioContext.createOscillator();
+
+  const gain =
+    audioContext.createGain();
+
+  oscillator.type = "sine";
+
+  oscillator.frequency.setValueAtTime(
+    frequency,
+    start
+  );
+
+  gain.gain.setValueAtTime(
+    0.0001,
+    start
+  );
+
+  gain.gain.exponentialRampToValueAtTime(
+    volume,
+    start + 0.025
+  );
+
+  gain.gain.exponentialRampToValueAtTime(
+    0.0001,
+    start + duration
+  );
+
+  oscillator.connect(gain);
+  gain.connect(masterGain);
+
+  activeVoices++;
+
+  oscillator.onended = () => {
+    activeVoices = Math.max(0, activeVoices - 1);
+  };
+
+  oscillator.start(start);
+  oscillator.stop(
+    start + duration + 0.02
+  );
+}
+
+// Rising chime when an artwork snaps into a place on the ring.
+function playAttachTone() {
+  if (!audioContext) return;
+
+  const now =
+    audioContext.currentTime;
+
+  const volume =
+    GAME.soundVolume;
+
+  playSoftNote(523.25, now, 0.12, volume);
+  playSoftNote(659.25, now + 0.06, 0.16, volume);
+  playSoftNote(783.99, now + 0.12, 0.28, volume);
+}
+
+// ========================================
+// COMET, CONTACT AND CAPTURE CUES
+// ========================================
+
+// Shared rate limits: however many comets are on screen, a busy round
+// must never turn into a wall of sound.
+let lastContactToneAt = 0;
+let lastMoveToneAt = 0;
+
+// Round 1 contact: a single soft bell a fifth above the pad, so a
+// comet brushing an artwork reads as part of the music rather than
+// as a hit.
+function playContactTone() {
+  if (!audioContext) return;
+
+  const now = audioContext.currentTime;
+
+  if ((now - lastContactToneAt) * 1000 < 260) return;
+  lastContactToneAt = now;
+
+  playSoftNote(587.33, now, 0.34, 0.035);
+  playSoftNote(880.00, now + 0.05, 0.42, 0.020);
+}
+
+// A quiet breath of tone that follows a comet as it moves — felt more
+// than heard, and rate-limited so it never chatters.
+function playCometMoveTone() {
+  if (!audioContext) return;
+
+  const now = audioContext.currentTime;
+
+  if ((now - lastMoveToneAt) * 1000 < 900) return;
+  lastMoveToneAt = now;
+
+  playSoftNote(146.83, now, 0.9, 0.016);
+  playSoftNote(220.00, now + 0.12, 0.7, 0.010);
+}
+
+// Capture: a layered stardust arpeggio climbing the pentatonic scale
+// over a low body note. Musical and luminous, never an explosion.
+function playStardustCapture() {
+  if (!audioContext) return;
+
+  const now = audioContext.currentTime;
+  const volume = GAME.soundVolume;
+
+  const steps = [392.00, 440.00, 523.25, 659.25, 783.99];
+
+  for (let i = 0; i < steps.length; i++) {
+    playSoftNote(
+      steps[i],
+      now + i * 0.05,
+      0.6 - i * 0.05,
+      volume * (0.46 - i * 0.05)
+    );
+  }
+
+  playSoftNote(98.00, now, 0.8, volume * 0.34);
+}
+
+// Two unmistakably different endings: CREATE rises into light,
+// DISRUPT settles into something darker and slower.
+function playVictoryTone(winner) {
+  if (!audioContext) return;
+
+  const now = audioContext.currentTime;
+  const volume = GAME.soundVolume;
+
+  if (winner === "create") {
+    const up = [261.63, 329.63, 392.00, 523.25, 659.25];
+
+    for (let i = 0; i < up.length; i++) {
+      playSoftNote(up[i], now + i * 0.12, 1.1, volume * (0.5 - i * 0.05));
+    }
+
+    playSoftNote(783.99, now + up.length * 0.12, 1.7, volume * 0.34);
+  } else {
+    const down = [440.00, 349.23, 293.66, 220.00];
+
+    for (let i = 0; i < down.length; i++) {
+      playSoftNote(down[i], now + i * 0.15, 1.3, volume * (0.46 - i * 0.05));
+    }
+
+    playSoftNote(87.31, now + down.length * 0.15, 2.4, volume * 0.36);
+  }
+}
+
+// ========================================
+// ROUND 1 SOUNDSCAPE
+// ========================================
+
+// A soft low pulse on every beat of the shared clock — the audible twin
+// of the artworks' breathing. Synthesised, so no audio files are needed.
+function playHeartbeat() {
+  if (!audioContext || !masterGain) return;
+
+  const now = audioContext.currentTime;
+
+  playSoftNote(70, now, 0.16, 0.05);
+  playSoftNote(58, now + 0.17, 0.24, 0.038);
+}
+
+// Pentatonic layers that thicken as the universe grows, so more
+// artworks literally mean more music — never a cluster of beeps.
+const LAYER_SCALE = [
+  261.63, // C4
+  293.66, // D4
+  329.63, // E4
+  392.00, // G4
+  440.00, // A4
+  523.25  // C5
+];
+
+function playLayerTone(count) {
+  if (!audioContext || !masterGain) return;
+
+  const now = audioContext.currentTime;
+  const freq =
+    LAYER_SCALE[(count - 1) % LAYER_SCALE.length];
+
+  playSoftNote(freq, now, 1.0, 0.032);
+  playSoftNote(freq * 2, now + 0.1, 0.7, 0.014);
+}
+
+// Sustained low chord: the gentle atmospheric bed under Round 1.
+let padNodes = [];
+
+function startPad() {
+  if (!audioContext || !masterGain || padNodes.length) return;
+
+  const now = audioContext.currentTime;
+  const chord = [130.81, 196.00, 261.63]; // C3 G3 C4
+
+  for (let i = 0; i < chord.length; i++) {
+    const osc = audioContext.createOscillator();
+    const g = audioContext.createGain();
+
+    osc.type = i === 1 ? "triangle" : "sine";
+    osc.frequency.value = chord[i];
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.016, now + 3);
+
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+
+    padNodes.push({ osc, g });
+  }
+}
+
+function stopPad() {
+  if (!audioContext || !padNodes.length) return;
+
+  const now = audioContext.currentTime;
+
+  for (const node of padNodes) {
+    try {
+      node.g.gain.cancelScheduledValues(now);
+      node.g.gain.setValueAtTime(node.g.gain.value, now);
+      node.g.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+      node.osc.stop(now + 1.3);
+    } catch (e) {
+      // already stopped
+    }
+  }
+
+  padNodes = [];
+}
+
+let lastBeatIndex = -1;
+let lastArtworkCount = -1;
+
+// ========================================
+// ROUND 2 ATMOSPHERE
+// ========================================
+
+// A darker, lower bed than Round 1's pad: sustained octaves under a
+// pulse on every beat of the shared clock. More intense than Round 1,
+// but still a piece of music rather than an arcade alarm.
+let bassNodes = [];
+
+function startBass() {
+  if (!audioContext || !masterGain || bassNodes.length) return;
+
+  const now = audioContext.currentTime;
+  const chord = [65.41, 98.00]; // C2, G2
+
+  for (let i = 0; i < chord.length; i++) {
+    const osc = audioContext.createOscillator();
+    const g = audioContext.createGain();
+
+    osc.type = i === 0 ? "triangle" : "sine";
+    osc.frequency.value = chord[i];
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.014, now + 2.5);
+
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+
+    bassNodes.push({ osc: osc, g: g });
+  }
+}
+
+function stopBass() {
+  if (!audioContext || !bassNodes.length) return;
+
+  const now = audioContext.currentTime;
+
+  for (const node of bassNodes) {
+    try {
+      node.g.gain.cancelScheduledValues(now);
+      node.g.gain.setValueAtTime(node.g.gain.value, now);
+      node.g.gain.exponentialRampToValueAtTime(0.0001, now + 1.0);
+      node.osc.stop(now + 1.1);
+    } catch (e) {
+      // already stopped
+    }
+  }
+
+  bassNodes = [];
+}
+
+// The Round 2 heartbeat: a low fundamental with an octave above it,
+// landing exactly on the shared beat so the whole room moves together.
+function playBassPulse() {
+  if (!audioContext || !masterGain) return;
+
+  const now = audioContext.currentTime;
+
+  playSoftNote(65.41, now, 0.34, 0.052);
+  playSoftNote(130.81, now + 0.02, 0.24, 0.026);
+}
+
+// Drives the soundscape from the shared beat clock. Round 1 keeps its
+// pad, heartbeat and growing layers; Round 2 swaps to the darker bed,
+// a pulse on every beat and a soft movement tone whenever comets are
+// abroad.
+function updateSoundscape(now) {
+  if (!audioContext) return;
+
+  const playing = gamePhase === "playing";
+  const round1 = playing && currentRound === 1;
+  const round2 = playing && currentRound === 2;
+
+  if (!round1 && !round2) {
+    if (padNodes.length) stopPad();
+    if (bassNodes.length) stopBass();
+
+    lastBeatIndex = -1;
+    lastArtworkCount = -1;
+
+    return;
+  }
+
+  if (round1) {
+    if (!padNodes.length) startPad();
+    if (bassNodes.length) stopBass();
+  } else {
+    if (!bassNodes.length) startBass();
+    if (padNodes.length) stopPad();
+  }
+
+  if (beatEpoch) {
+    const ms = 60000 / BEAT_BPM;
+    const index = Math.floor((now - beatEpoch) / ms);
+
+    if (index !== lastBeatIndex) {
+      lastBeatIndex = index;
+
+      playHeartbeat();
+
+      if (round2) {
+        playBassPulse();
+
+        // Comets get a quiet movement answer on the beat, rate-limited
+        // inside so several comets never stack.
+        if (countActiveFragments(now) > 0) {
+          playCometMoveTone();
+        }
+      }
+    }
+  }
+
+  if (!round1) return;
+
+  const count = sharedArtworks.length;
+
+  if (count !== lastArtworkCount) {
+    if (
+      count > lastArtworkCount &&
+      lastArtworkCount >= 0 &&
+      count > 0
+    ) {
+      playLayerTone(count);
+    }
+
+    lastArtworkCount = count;
+  }
+}
+
+// ========================================
+// BUTTONS
+// ========================================
+
+startButton.addEventListener(
+  "click",
+  () => {
+    unlockGameAudio();
+
+    // Disabled unless both roles are ready, so a stray click on the
+    // lobby button can never start an empty round.
+    tryStartCountdown();
+  }
+);
+
+document.getElementById(
+  "resetButton"
+).addEventListener(
+  "click",
+  resetGame
+);
+
+document.getElementById(
+  "playAgainButton"
+).addEventListener(
+  "click",
+  () => {
+    // iOS can pause audio while the page is hidden, so re-arm it on
+    // the way back into a session.
+    unlockGameAudio();
+
+    resetGame();
+  }
+);
+
+// Presentation controls: Restart returns to the ready screen, End Demo
+// closes the session with a neutral panel for the room.
+document.getElementById(
+  "restartButton"
+).addEventListener(
+  "click",
+  () => {
+    demoEnded.style.display = "none";
+    resetGame();
+  }
+);
+
+document.getElementById(
+  "endDemoButton"
+).addEventListener(
+  "click",
+  () => {
+    resetGame();
+    demoEnded.style.display = "flex";
+  }
+);
+
+document.getElementById(
+  "demoEndedClose"
+).addEventListener(
+  "click",
+  () => {
+    demoEnded.style.display = "none";
+  }
+);
+
+// Master volume: 0..3 maps onto the shared gain node, defaulting to
+// 2.0 so the soundscape carries across a classroom.
+const volumeSlider =
+  document.getElementById("volumeSlider");
+
+if (volumeSlider) {
+  volumeSlider.addEventListener("input", () => {
+    masterVolume = Number(volumeSlider.value) / 100;
+
+    if (masterGain) {
+      masterGain.gain.value = masterVolume;
+    }
+  });
+}
+
+document.getElementById(
+  "testSoundButton"
+).addEventListener(
+  "click",
+  () => {
+    unlockGameAudio();
+
+    if (!audioContext) return;
+
+    const now = audioContext.currentTime;
+
+    playSoftNote(523.25, now, 0.2, 0.05);
+    playSoftNote(783.99, now + 0.12, 0.3, 0.04);
+  }
+);
+
+// ========================================
+// RESIZE
+// ========================================
+
+window.addEventListener(
+  "resize",
+  resizeAll
+);
+
+// ========================================
+// START
+// ========================================
+
+createParticles();
+
+resizeAll();
+
+updateLobbyStatus();
+
+// The lobby has to stay honest even when nothing is happening: expire
+// anyone who stopped talking to us (a closed tab or a dropped
+// connection) and re-broadcast the counts, so a phone that connected
+// late still knows who is here. Without this a stale participant would
+// keep the display counting them long after they were gone.
+setInterval(function () {
+  if (gamePhase !== "lobby") return;
+  updateLobbyStatus();
+}, 2000);
+
+requestAnimationFrame(
+  animate
+);
+
+</script>
+
+</body>
+</html>
