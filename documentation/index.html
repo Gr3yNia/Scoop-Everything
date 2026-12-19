@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Scoop Everything — Documentation</title>
+<meta name="description" content="Documentation for Scoop Everything, a collective generative art installation.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<canvas id="art-field" aria-hidden="true"></canvas>
+
+<header class="site-head">
+  <a class="brand" href="#top">
+    <img src="assets/logo.png" alt="Scoop Everything" width="1097" height="495">
+  </a>
+  <nav class="site-nav" aria-label="Sections">
+    <a href="#overview">Overview</a>
+    <a href="#development">Development</a>
+    <a href="#technical">Technical</a>
+  </nav>
+</header>
+
+<h1 class="sr-only">Scoop Everything</h1>
+
+<main id="top">
+
+  <!-- ===================== OVERVIEW ===================== -->
+  <section class="section" id="overview">
+    <div class="section-head">
+      <span class="index">01</span>
+      <h2>Overview</h2>
+    </div>
+
+    <div class="section-body">
+      <p class="lede">[Project description — one or two sentences on what Scoop&nbsp;Everything is and how it is experienced.]</p>
+
+      <div class="slot slot-wide">
+        <span>[Primary photo or video — the installation in the room]</span>
+      </div>
+
+      <dl class="meta">
+        <div class="meta-row">
+          <dt>[Format]</dt>
+          <dd>[2–4 participants · shared display]</dd>
+        </div>
+        <div class="meta-row">
+          <dt>[Context]</dt>
+          <dd>[Course · exhibition]</dd>
+        </div>
+        <div class="meta-row">
+          <dt>[Year]</dt>
+          <dd>[2026]</dd>
+        </div>
+        <div class="meta-row">
+          <dt>[Role]</dt>
+          <dd>[Concept · interaction · code]</dd>
+        </div>
+      </dl>
+
+      <p class="copy">[Supporting paragraph — two or three sentences on the idea behind the piece: what a visitor does, what the room sees, and why the artwork is collective.]</p>
+
+      <div class="slot">
+        <span>[Secondary image — detail of the shared screen]</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== DEVELOPMENT ===================== -->
+  <section class="section" id="development">
+    <div class="section-head">
+      <span class="index">02</span>
+      <h2>Development</h2>
+    </div>
+
+    <div class="section-body">
+      <p class="lede">[Development summary — how the project moved from first sketch to final version.]</p>
+
+      <div class="entry">
+        <p class="entry-title">[Phase 1 — Playtest 1]</p>
+        <p class="copy">[What was tested and what changed afterwards — two or three sentences.]</p>
+        <div class="slot">
+          <span>[Screenshot or video from the first playtest]</span>
+        </div>
+      </div>
+
+      <div class="entry">
+        <p class="entry-title">[Phase 2 — Playtest 2]</p>
+        <p class="copy">[What was tested and what changed afterwards — two or three sentences.]</p>
+        <div class="slot">
+          <span>[Screenshot or video from the second playtest]</span>
+        </div>
+      </div>
+
+      <div class="entry">
+        <p class="entry-title">[Final round]</p>
+        <p class="copy">[Closing decisions, iterations and polish — two or three sentences.]</p>
+        <div class="slot">
+          <span>[Photographs of the finished piece]</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TECHNICAL ===================== -->
+  <section class="section" id="technical">
+    <div class="section-head">
+      <span class="index">03</span>
+      <h2>Technical</h2>
+    </div>
+
+    <div class="section-body">
+      <p class="lede">[Technical summary — how the experience works from gesture to artwork, in plain language.]</p>
+
+      <div class="slot slot-wide">
+        <span>[System diagram — sensing · rendering · shared display]</span>
+      </div>
+
+      <dl class="meta">
+        <div class="meta-row">
+          <dt>[Sensing]</dt>
+          <dd>[How the gesture is captured on the phone.]</dd>
+        </div>
+        <div class="meta-row">
+          <dt>[Rendering]</dt>
+          <dd>[How the four artwork families are drawn.]</dd>
+        </div>
+        <div class="meta-row">
+          <dt>[Network]</dt>
+          <dd>[How the phones and the shared display stay in sync.]</dd>
+        </div>
+      </dl>
+
+      <p class="copy">[Optional longer note — three or four sentences on the architecture, the artwork renderer, or anything a reader would need to rebuild the piece.]</p>
+
+      <ul class="links">
+        <li><a href="#">[Link — repository]</a></li>
+        <li><a href="#">[Link — playable build]</a></li>
+        <li><a href="#">[Link — process video]</a></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-foot">
+  <p class="foot-line">[Footer — name · course · year]</p>
+  <p class="foot-line muted">[Optional second line — contact or acknowledgement]</p>
+</footer>
+
+<button id="motion-toggle" type="button" data-state="running" aria-label="Pause artwork animation" title="Pause artwork animation">
+  <span class="icon" aria-hidden="true"></span>
+</button>
+
+<script src="assets/artwork.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
