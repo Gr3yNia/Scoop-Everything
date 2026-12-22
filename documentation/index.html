@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Scoop Everything — Documentation</title>
+<title>Scoop Everything - Documentation</title>
 <meta name="description" content="Documentation for Scoop Everything, a collective generative art installation.">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -35,12 +35,17 @@
     </div>
 
     <div class="section-body">
-      <p class="lede">An interactive game where players create and destroy artworks in a shared digital world.</p>
 
-      <!-- Media: remove slot--pending and drop in the image to publish -->
-      <figure class="slot slot--pending">
-        <figcaption>[Main project photograph]</figcaption>
-      </figure>
+      <!-- first screen: introduction left, two photographs right -->
+      <div class="hero">
+        <p class="lede">An interactive game where players create and destroy artworks in a shared digital world.</p>
+        <div class="hero-media">
+          <img src="assets/overview/hero.JPG" width="1708" height="1090"
+               alt="Students gathered around a table watching Scoop Everything on a large shared screen">
+          <img src="assets/overview/shared-display.JPG" width="951" height="608"
+               alt="Players using their phones to scoop artworks during a class playtest">
+        </div>
+      </div>
 
       <dl class="meta">
         <div class="meta-row">
@@ -49,7 +54,7 @@
         </div>
         <div class="meta-row">
           <dt>Context</dt>
-          <dd>OCAD University · Digital Futures · Atelier III/IV</dd>
+          <dd>OCAD University · Digital Futures · Atelier 1</dd>
         </div>
         <div class="meta-row">
           <dt>Year</dt>
@@ -61,16 +66,32 @@
         </div>
       </dl>
 
+      <!-- second screen: two demonstration videos -->
+      <div class="video-row">
+        <video src="assets/overview/hero-video.mp4" controls preload="metadata"
+               aria-label="Scoop Everything demonstration video"></video>
+        <video src="assets/overview/shared-display-video.mp4" controls preload="metadata"
+               aria-label="Shared display showing artworks, comets and scores"></video>
+      </div>
+
       <div class="entry">
         <p class="entry-title">The concept</p>
         <p class="copy">Scoop Everything started with a simple idea: What if I could use my phone to scoop imaginary ice cream into a digital world, and each scoop turned into a snowflake?</p>
         <p class="copy">Instead of creating the same snowflake every time, I wanted each one to have its own shape, colour, and pattern. As more artworks are created, they come together to form a shared universe.</p>
+        <figure class="media media-narrow">
+          <img src="assets/development/prototype-sketch.jpg" width="950" height="1358" loading="lazy" decoding="async"
+               alt="Handwritten concept sketch exploring the scoop gesture and how artworks could be collected">
+        </figure>
       </div>
 
       <div class="entry">
         <p class="entry-title">The inspiration</p>
         <p class="copy"><span class="term">Through the Looking-Glass:</span> I like the idea of entering a world where familiar things don't behave the way we expect them to.</p>
         <p class="copy"><span class="term">The Kaleidoscope:</span> I remember playing with a kaleidoscope as a child. I was fascinated by how small pieces of colour could form so many different patterns just by turning it.</p>
+        <figure class="media media-wide">
+          <img src="assets/development/inspiration.png" width="1294" height="572" loading="lazy" decoding="async"
+               alt="The two inspirations side by side: an Alice in Wonderland engraving and a kaleidoscope of coloured glass">
+        </figure>
       </div>
 
       <div class="entry">
@@ -78,10 +99,6 @@
         <p class="copy">Scoop Everything brings artworks created by different players together into one shared universe.</p>
         <p class="copy">Players use their phones to scoop and guide artworks. As more people join, the universe grows through their actions.</p>
       </div>
-
-      <figure class="slot slot--pending">
-        <figcaption>[Embedded demonstration video]</figcaption>
-      </figure>
 
       <div class="entry">
         <p class="entry-title">How to play</p>
@@ -100,6 +117,10 @@
             <dd>Both roles interact with the same shared display. What one player does can affect what happens to everyone else.</dd>
           </div>
         </dl>
+        <figure class="media media-wide">
+          <img src="assets/development/how-to-play.png" width="1314" height="954" loading="lazy" decoding="async"
+               alt="How to play diagram: three CREATE phones and one DISRUPT phone connected to the shared display">
+        </figure>
       </div>
 
       <div class="entry">
@@ -107,11 +128,11 @@
         <p class="copy">Learn the controls first, then compete.</p>
         <dl class="meta">
           <div class="meta-row">
-            <dt>Round 1 — Tutorial</dt>
+            <dt>Round 1 - Tutorial</dt>
             <dd><span class="term">45 seconds · Practice</span><br>Scoop artworks or release comets. Tilt the phone to practise guiding them.</dd>
           </div>
           <div class="meta-row">
-            <dt>Round 2 — Compete</dt>
+            <dt>Round 2 - Compete</dt>
             <dd><span class="term">First team to 20 wins.</span> Each successful action earns 1 point.<br>CREATE guides artworks into open slots. DISRUPT captures them with comets.</dd>
           </div>
         </dl>
@@ -133,16 +154,6 @@
         <p class="copy">Scores keep adding up, even when an attached artwork is later captured.</p>
       </div>
 
-      <figure class="slot slot--pending">
-        <figcaption>[Secondary image — one]</figcaption>
-      </figure>
-      <figure class="slot slot--pending">
-        <figcaption>[Secondary image — two]</figcaption>
-      </figure>
-      <figure class="slot slot--pending">
-        <figcaption>[Secondary image — three]</figcaption>
-      </figure>
-
       <div class="entry">
         <p class="entry-title">Project link</p>
         <p class="copy">Play Scoop Everything:<br>
@@ -163,7 +174,7 @@
       <p class="lede">The project became more than creating and destroying images.</p>
 
       <div class="entry">
-        <p class="entry-title">Stage 01 — First prototype</p>
+        <p class="entry-title">Stage 01 - First prototype</p>
         <p class="copy">Phone scoop created generative kaleidoscopes, and the shared display proved the gesture concept.</p>
         <dl class="meta">
           <div class="meta-row">
@@ -171,13 +182,16 @@
             <dd>Make the scoop gesture work for every movement style and add randomness to the visual art.</dd>
           </div>
         </dl>
-        <figure class="slot slot--pending">
-          <figcaption>[Prototype photographs and concept sketches]</figcaption>
-        </figure>
+        <div class="media-row">
+          <figure class="media">
+            <img src="assets/development/prototype-device.png" width="1275" height="1084" loading="lazy" decoding="async"
+                 alt="First prototype running on a phone next to the shared display">
+          </figure>
+        </div>
       </div>
 
       <div class="entry">
-        <p class="entry-title">Stage 02 — Playtest 1</p>
+        <p class="entry-title">Stage 02 - Playtest 1</p>
         <p class="copy">Testing in small groups with classmates.</p>
         <p class="copy">Fragments expired too quickly, DISRUPT often lost, and lengthy instructions slowed entry.</p>
         <dl class="meta">
@@ -186,13 +200,14 @@
             <dd>Extended fragment lifetime and replaced long instructions with visual guides.<br>Added visual instructions to the shared display and to each role's phone (CREATE and DISRUPT).</dd>
           </div>
         </dl>
-        <figure class="slot slot--pending">
-          <figcaption>[Playtest 1 photographs and interface screenshots]</figcaption>
+        <figure class="media media-wide">
+          <img src="assets/development/playtest-1.png" width="2008" height="1079" loading="lazy" decoding="async"
+               alt="Playtest 1 session with classmates testing the scoop gesture">
         </figure>
       </div>
 
       <div class="entry">
-        <p class="entry-title">Stage 03 — Playtest 2</p>
+        <p class="entry-title">Stage 03 - Playtest 2</p>
         <p class="copy">Tested the updated game with three larger groups from Digital Futures.</p>
         <p class="copy">Allowing multiple fragments improved the interaction, but steering still behaved differently across phones. Players also had difficulty recognizing their own artworks and understanding the sounds and game goals.</p>
         <p class="entry-sub">What playtest 2 revealed</p>
@@ -220,13 +235,14 @@
             <dd>Improve the controls, give players a clearer identity, change the sound feedback, and make the game goals easier to understand.</dd>
           </div>
         </dl>
-        <figure class="slot slot--pending">
-          <figcaption>[Playtest 2 photographs and interface screenshots]</figcaption>
+        <figure class="media media-wide">
+          <img src="assets/development/playtest-2.jpg" width="1752" height="822" loading="lazy" decoding="async"
+               alt="Playtest 2 with a larger group from Digital Futures testing the updated game">
         </figure>
       </div>
 
       <div class="entry">
-        <p class="entry-title">Stage 04 — Final version</p>
+        <p class="entry-title">Stage 04 - Final version</p>
         <p class="entry-sub">From fragments to an orbit</p>
         <p class="copy">I experimented with different kaleidoscope designs in p5.js until I found four artwork styles I wanted to use in the game.</p>
         <p class="copy">I then worked with OpenCode to connect these artworks to the scoop gesture, phone movement, and multiplayer system.</p>
@@ -236,9 +252,20 @@
             <dd>Instead of letting artworks float around independently, I brought them together into a rotating circle where players could create, guide, and capture them.</dd>
           </div>
         </dl>
-        <figure class="slot slot--pending">
-          <figcaption>[Final game screenshots and artwork studies]</figcaption>
-        </figure>
+        <div class="editorial">
+          <figure class="ed-orbit">
+            <img src="assets/development/orbit-sketch.jpg" width="1254" height="1254" loading="lazy" decoding="async"
+                 alt="Sketch of artworks arranged into a rotating orbit">
+          </figure>
+          <figure class="ed-final">
+            <img src="assets/development/final-game.jpg" width="2000" height="753" loading="lazy" decoding="async"
+                 alt="Final game with artworks guided into the rotating circle">
+          </figure>
+          <figure class="ed-personal">
+            <img src="assets/development/personal-collection.jpg" width="813" height="1500" loading="lazy" decoding="async"
+                 alt="Personal artwork collection shown on a player's phone">
+          </figure>
+        </div>
       </div>
 
       <div class="entry">
@@ -258,11 +285,13 @@
     <div class="section-body">
       <p class="lede">Each player uses their own phone to control artworks or comets on one shared display.</p>
 
+      <figure class="media media-wide">
+        <img src="assets/technical/system-diagram.jpg" width="2120" height="584" loading="lazy" decoding="async"
+             alt="System diagram: create phones and disrupt phones send actions through the shared room to the shared display">
+      </figure>
+
       <div class="entry">
         <p class="entry-title">How the system works</p>
-        <figure class="slot slot--pending">
-          <figcaption>[System diagram — sensing · rendering · shared display]</figcaption>
-        </figure>
         <dl class="meta">
           <div class="meta-row">
             <dt>Create phones</dt>
@@ -317,8 +346,9 @@
           <li>Frosted Crystal</li>
           <li>Prism Kaleidoscope</li>
         </ul>
-        <figure class="slot slot--pending">
-          <figcaption>[Artwork studies]</figcaption>
+        <figure class="media media-wide">
+          <img src="assets/technical/4-patterns.jpg" width="1500" height="1228" loading="lazy" decoding="async"
+               alt="The four artwork families: Silk Petal, Luminous Filament, Frosted Crystal and Prism Kaleidoscope">
         </figure>
       </div>
 
@@ -327,15 +357,15 @@
         <dl class="meta">
           <div class="meta-row">
             <dt>Sensing</dt>
-            <dd>p5-phone — Touch and motion sensors</dd>
+            <dd>p5-phone - Touch and motion sensors</dd>
           </div>
           <div class="meta-row">
             <dt>Rendering</dt>
-            <dd>p5.js — Artworks and game logic</dd>
+            <dd>p5.js - Artworks and game logic</dd>
           </div>
           <div class="meta-row">
             <dt>Network</dt>
-            <dd>p5-phone-share — Multiplayer connection</dd>
+            <dd>p5-phone-share - Multiplayer connection</dd>
           </div>
           <div class="meta-row">
             <dt>Development</dt>
@@ -364,9 +394,6 @@
             <dd><a href="https://gr3ynia.github.io/Scoop-Everything/Final-Round-2/display.html">https://gr3ynia.github.io/Scoop-Everything/Final-Round-2/display.html</a></dd>
           </div>
         </dl>
-        <figure class="slot slot--pending">
-          <figcaption>[Process video]</figcaption>
-        </figure>
       </div>
     </div>
   </section>
@@ -375,7 +402,7 @@
 
 <footer class="site-foot">
   <p class="foot-line">Nia Nguyen · Scoop Everything · 2026</p>
-  <p class="foot-line muted">OCAD University · Digital Futures · Atelier III/IV</p>
+  <p class="foot-line muted">OCAD University · Digital Futures · Atelier 1</p>
 </footer>
 
 <button id="motion-toggle" type="button" data-state="running" aria-label="Pause artwork animation" title="Pause artwork animation">

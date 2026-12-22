@@ -1,5 +1,5 @@
 /* ============================================================
-   Scoop Everything — documentation
+   Scoop Everything - documentation
    Light, airy, editorial. Background #F0F0F3.
    No borders, cards or decorative chrome: type and space only.
    ============================================================ */
@@ -33,6 +33,8 @@ body {
 }
 
 img { display: block; max-width: 100%; height: auto; }
+
+figure { margin: 0; }
 
 a { color: inherit; }
 
@@ -121,9 +123,12 @@ main {
   padding-top: clamp(80px, 14vh, 170px);
 }
 
-/* airy first screen: the wall the artworks hang on */
+/* The hero now IS the first screen: only a modest gap under the
+   header, so the introduction and both photographs are visible
+   without scrolling (the artworks fall through the space around
+   them). */
 #overview {
-  padding-top: clamp(180px, 36vh, 440px);
+  padding-top: clamp(48px, 9vh, 120px);
 }
 
 .section-head {
@@ -163,7 +168,7 @@ main {
   max-width: 22ch;
 }
 
-/* The project description sits a little left of the body column —
+/* The project description sits a little left of the body column -
    enough to break the grid, never far enough to line up with the
    logo. Desktop widths only; the text itself stays left-aligned. */
 @media (min-width: 800px) {
@@ -272,32 +277,110 @@ main {
   color: var(--ink);
 }
 
-/* ---------- placeholders for media ---------- */
+/* ---------- media layout ----------
+   Rectangular images only: no corners, borders or shadows. Each
+   block keeps the artwork field visible behind the page. */
 
-.slot {
+/* Overview, first screen: introduction left, two photographs right.
+   Label, introduction and photographs share one top line, and the
+   photographs are capped in width so the whole composition fits a
+   short laptop screen without scrolling. */
+.hero {
   display: grid;
-  place-items: center;
-  min-height: clamp(160px, 26vh, 320px);
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 64px);
+  align-items: start;
+  margin-bottom: clamp(36px, 6vh, 72px);
+}
+
+.hero .lede {
+  margin-bottom: 0;
+}
+
+/* Both photographs share one width, with a small even gap. */
+.hero-media {
+  display: grid;
+  gap: 12px;
+  width: min(100%, clamp(240px, 24vw, 320px));
+  justify-self: end;
+}
+
+.hero-media img {
+  width: 100%;
+  height: auto;
+}
+
+/* Overview, second screen: two videos side by side. */
+.video-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(16px, 3vw, 40px);
+  align-items: start; /* top edges align; heights follow the source */
+  margin-bottom: clamp(48px, 8vh, 96px);
+}
+
+.video-row video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* images inside the development and technical sections */
+.media {
+  margin: 0 0 clamp(36px, 6vh, 64px);
+}
+
+.media img {
+  width: 100%;
+  height: auto;
+}
+
+/* two images side by side */
+.media-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(16px, 3vw, 40px);
+  align-items: end;
   margin-bottom: clamp(36px, 6vh, 64px);
-  text-align: center;
 }
 
-.slot-wide {
-  min-height: clamp(220px, 38vh, 460px);
+/* one large image */
+.media-wide {
+  margin-bottom: clamp(48px, 8vh, 96px);
 }
 
-.slot span {
-  font-size: 13px;
-  font-style: italic;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-  opacity: 0.75;
+/* portrait image kept modest so it supports the text beside it
+   instead of dominating the column */
+.media-narrow {
+  width: min(100%, 420px);
 }
 
-/* Media slots stay in the markup, but unfinished ones are not
-   published: drop slot--pending (and add the asset) to reveal. */
-.slot--pending {
-  display: none;
+/* an image closing an entry does not need its own bottom space */
+.entry > .media:last-child {
+  margin-bottom: 0;
+}
+
+/* Stage 04: orbit sketch → final game → personal collection */
+.editorial {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: clamp(16px, 3vw, 40px);
+  align-items: end;
+  margin-bottom: clamp(48px, 8vh, 96px);
+}
+
+.ed-orbit {
+  grid-column: 1 / span 4;
+}
+
+.ed-final {
+  grid-column: 5 / span 8;
+}
+
+.ed-personal {
+  grid-column: 3 / span 4;
+  align-self: start;
+  margin-top: clamp(24px, 4vh, 56px);
 }
 
 /* ---------- meta lists ---------- */
@@ -324,32 +407,6 @@ main {
   margin: 0;
   font-size: 15px;
   color: var(--ink-soft);
-}
-
-/* ---------- link placeholders ---------- */
-
-.links {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.links li {
-  padding: 12px 0;
-}
-
-.links a {
-  font-size: 13px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  text-decoration: none;
-  color: var(--muted);
-  transition: color 0.25s ease;
-}
-
-.links a:hover,
-.links a:focus-visible {
-  color: var(--ink);
 }
 
 /* ---------- footer ---------- */
@@ -460,6 +517,30 @@ main {
   }
 
   .lede { max-width: none; }
+
+  /* photographs, videos and image blocks stack vertically */
+  .hero,
+  .video-row,
+  .media-row,
+  .editorial {
+    grid-template-columns: 1fr;
+  }
+
+  .hero {
+    align-items: start;
+  }
+
+  .hero-media {
+    width: 100%;
+    justify-self: stretch;
+  }
+
+  .ed-orbit,
+  .ed-final,
+  .ed-personal {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
 }
 
 /* ---------- reduced motion: static field, no toggle ---------- */
