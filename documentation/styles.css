@@ -168,11 +168,13 @@ main {
   max-width: 22ch;
 }
 
-/* The project description sits a little left of the body column -
+/* The project description sits a little left of the body column —
    enough to break the grid, never far enough to line up with the
-   logo. Desktop widths only; the text itself stays left-aligned. */
+   logo. Applied to the whole text block so the demo link under the
+   introduction shares the same left edge. Desktop widths only; the
+   text itself stays left-aligned. */
 @media (min-width: 800px) {
-  #overview .lede {
+  #overview .hero-text {
     margin-left: -110px;
   }
 }
@@ -297,6 +299,24 @@ main {
   margin-bottom: 0;
 }
 
+/* gameplay demo link under the introduction */
+.demo-link {
+  margin: clamp(16px, 2.5vh, 28px) 0 0;
+  font-size: clamp(15px, 1.1vw, 17px);
+}
+
+.demo-link a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: color 0.25s ease;
+}
+
+.demo-link a:hover {
+  color: var(--muted);
+}
+
 /* Both photographs share one width, with a small even gap. */
 .hero-media {
   display: grid;
@@ -358,6 +378,25 @@ main {
 /* an image closing an entry does not need its own bottom space */
 .entry > .media:last-child {
   margin-bottom: 0;
+}
+
+/* small credits under the inspiration pair: one per panel, each
+   left-aligned with the half it belongs to. The column boundary is
+   set to the white gap measured in the image itself (48.3%-52.0%),
+   so the right credit starts exactly where the kaleidoscope panel
+   begins; the first credit keeps its own breathing room. */
+.credits {
+  display: grid;
+  grid-template-columns: 52% 1fr;
+  column-gap: 0;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.credits span:first-child {
+  padding-right: clamp(12px, 2vw, 24px);
 }
 
 /* Stage 04: orbit sketch → final game → personal collection */
@@ -517,6 +556,16 @@ main {
   }
 
   .lede { max-width: none; }
+
+  /* credits stack under the pair on small screens */
+  .credits {
+    grid-template-columns: 1fr;
+    row-gap: 6px;
+  }
+
+  .credits span:first-child {
+    padding-right: 0;
+  }
 
   /* photographs, videos and image blocks stack vertically */
   .hero,
