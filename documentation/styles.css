@@ -380,23 +380,25 @@ main {
   margin-bottom: 0;
 }
 
-/* small credits under the inspiration pair: one per panel, each
-   left-aligned with the half it belongs to. The column boundary is
-   set to the white gap measured in the image itself (48.3%-52.0%),
-   so the right credit starts exactly where the kaleidoscope panel
-   begins; the first credit keeps its own breathing room. */
-.credits {
+/* the inspiration pair: two images side by side on desktop, each
+   with its own credit directly beneath; stacked image → credit →
+   image → credit on small screens */
+.media-pair {
   display: grid;
-  grid-template-columns: 52% 1fr;
-  column-gap: 0;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(12px, 2vw, 24px);
+  margin-bottom: clamp(48px, 8vh, 96px);
+}
+
+.media-pair .media {
+  margin-bottom: 0;
+}
+
+.credit {
   margin-top: 10px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--muted);
-}
-
-.credits span:first-child {
-  padding-right: clamp(12px, 2vw, 24px);
 }
 
 /* Stage 04: orbit sketch → final game → personal collection */
@@ -557,14 +559,9 @@ main {
 
   .lede { max-width: none; }
 
-  /* credits stack under the pair on small screens */
-  .credits {
+  /* inspiration pair stacks: image, its credit, image, its credit */
+  .media-pair {
     grid-template-columns: 1fr;
-    row-gap: 6px;
-  }
-
-  .credits span:first-child {
-    padding-right: 0;
   }
 
   /* photographs, videos and image blocks stack vertically */
